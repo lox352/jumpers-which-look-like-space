@@ -235,33 +235,80 @@ button { cursor: pointer; }
 .knit-close:hover { background: var(--paper-deep); }
 
 /*
- * Sweat Shop's chart page, round the chart: its views as tabs (Project.css),
- * the bar under it while you look around (StageLayout.css), and its knitting
- * panel and key, kept inside the chart's own box rather than the screen's
- * while the page beside it stays.
+ * Sweat Shop's chart page round the chart - its views, the bar under it
+ * while you look around, its knitting panel, key and buttons - working as
+ * Sweat Shop's do but dressed as the rest of this site: its pills, its
+ * accent, its hairlines and its type, not Sweat Shop's crimson and display
+ * face. The chart itself keeps its own marks.
  */
-.view-tabs { display: flex; flex-wrap: nowrap; gap: 0.4rem; margin: 0; padding: 0.5rem 0.5rem 0.4rem; overflow-x: auto; scrollbar-width: none; min-width: 0; }
+.view-tabs {
+  display: inline-flex; flex-wrap: nowrap; align-items: center; gap: 2px; margin: 0 0 0 12px; padding: 3px;
+  border-radius: 999px; background: var(--paper-deep); overflow-x: auto; scrollbar-width: none; min-width: 0; flex: 0 1 auto;
+}
 .view-tabs::-webkit-scrollbar { display: none; }
 .view-tab {
-  flex: none; display: inline-flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0.05rem;
-  min-height: 40px; padding: 0.35rem 0.8rem; font: inherit; font-family: var(--display); font-weight: 600; text-transform: uppercase;
-  letter-spacing: 0.06em; font-size: var(--text-xs); line-height: 1.1; color: var(--ink);
-  background: var(--paper-raised); border: 1px solid var(--rule); border-radius: var(--radius); cursor: pointer;
+  flex: none; display: inline-flex; align-items: center; gap: 6px; border: 0; background: transparent; border-radius: 999px;
+  padding: 6px 14px; font-size: 13px; font-weight: 550; color: var(--ink-soft); white-space: nowrap; cursor: pointer;
 }
-.view-tab .quiet { font-family: var(--body); font-weight: 400; text-transform: none; letter-spacing: 0; font-size: var(--text-xs); }
-.view-tab.is-shown { border-color: var(--crimson); box-shadow: inset 0 -3px 0 var(--crimson); }
+.view-tab.is-shown { background: var(--ink); color: var(--paper); }
+/* The view the knitting is in: a dot in the accent, and the word for a screen reader. */
+.view-tab .quiet { font-size: 0; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); color: transparent; }
+
 .stage-bar {
-  flex: none; display: flex; align-items: center; gap: 0.9rem; margin: 0;
-  padding: 0.6rem 1rem calc(0.6rem + env(safe-area-inset-bottom, 0px)); background: var(--paper-raised); border-top: 2px solid var(--crimson);
+  flex: none; display: flex; align-items: center; gap: 14px; margin: 0;
+  padding: 12px 14px calc(12px + env(safe-area-inset-bottom, 0px)) 16px; background: var(--card); border-top: 1px solid var(--rule); font-size: 13px;
 }
-.stage-bar-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.stage-bar-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; line-height: 1.3; }
 .stage-bar-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.stage-bar-text .quiet { font-size: var(--text-s); }
-.stage-bar-text > strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; text-wrap: balance; }
+.stage-bar-text > strong { font-size: 14px; font-weight: 650; }
 .stage-bar .btn { flex: none; }
-.chart .knitting-panel { position: relative; flex: none; margin: 0; max-height: 62%; overflow-y: auto; overscroll-behavior: contain; }
-.chart .key-sheet { position: absolute; }
+
+/* Buttons: this site's pills, ink and outline, and its links. */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--ink); border-radius: 999px;
+  padding: 7px 16px; min-height: 0; font-family: inherit; font-size: 13px; font-weight: 600; line-height: 1.2; cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+}
+@media (pointer: coarse) { .btn { min-height: 40px; } }
+.btn:disabled { opacity: 0.4; cursor: default; }
+.btn-lg { padding: 11px 20px; font-size: 15px; }
+.btn-primary { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.btn-secondary, .btn-danger { background: transparent; border-color: var(--ink); color: var(--ink); }
+.btn-quiet { border: 0; padding: 0; background: none; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+@media (hover: hover) {
+  .btn-primary:hover:not(:disabled) { background: var(--accent); border-color: var(--accent); }
+  .btn-secondary:hover:not(:disabled), .btn-danger:hover:not(:disabled) { background: var(--ink); color: var(--paper); }
+  .btn-quiet:hover:not(:disabled) { color: var(--ink); }
+}
+
+/* The knitting panel. */
+.chart .knitting-panel {
+  position: relative; flex: none; margin: 0; padding: 16px 16px 14px; max-height: 62%; overflow-y: auto; overscroll-behavior: contain;
+  background: var(--card); border-top: 1px solid var(--rule); box-shadow: none; font-size: 13px;
+}
+.knitting-bar { height: 4px; background: var(--paper-deep); }
+.knitting-bar span { background: var(--accent); }
+.knitting-figure em { font-family: inherit; font-weight: 650; font-size: 30px; letter-spacing: -0.02em; }
+.knitting-figure .quiet, .knitting-step .quiet { font-size: 13px; }
+.run-swatch { font-family: inherit; font-weight: 650; font-size: 17px; border-radius: 6px; border-color: rgba(0, 0, 0, 0.15); }
+.run-swatch-small { font-size: 12px; border-radius: 4px; }
+.knitting-step strong { font-size: 17px; font-weight: 650; letter-spacing: -0.01em; }
+.knitting-marker-order, .knitting-double-stitch, .knitting-float-catch, .knitting-alone { font-size: 13px; }
+.knitting-hint li { border-radius: 8px; background: var(--paper); font-size: 12.5px; }
+.knitting-hint li.knitting-hint-now { box-shadow: inset 3px 0 0 var(--accent); }
 .knitting-alone strong { color: var(--ink); }
+.knitting-close { color: var(--ink-soft); }
+
+/* The key, over the lower part of the chart. */
+.chart .key-sheet {
+  position: absolute; background: var(--card); border-top: 1px solid var(--rule); border-radius: 16px 16px 0 0; box-shadow: 0 -10px 30px rgb(0 0 0 / 0.15);
+}
+.key-sheet-head { padding: 10px 8px 4px 16px; }
+.key-sheet-head strong { font-size: 13px; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; }
+.key-sheet-body { font-size: 13px; }
+.stitch-key li.stitch-key-current { box-shadow: inset 3px 0 0 var(--accent); }
+.stitch-key-here { color: var(--accent); }
+.stitch-how-to summary { color: var(--accent); }
 
 /* The pattern */
 .viewport.view-pattern { overflow-y: auto; background: var(--paper); }

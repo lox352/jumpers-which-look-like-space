@@ -223,7 +223,7 @@ export function Chart(props: Props) {
   const go = useCallback((to: number) => {
     latest.current = to;
     const at = positionOf(stitches, to, { ...countedAt(SWEATSHOP_PATTERN as never, built, to).index, alone });
-    onProgress?.(to, at.finished ? "Knitted" : to <= 0 ? "Not started" : `${whereYouAre(at)}, stitch ${at.stitchInRound}`);
+    onProgress?.(to, at.finished ? "Knitted" : to <= 0 ? "Not started" : at.stitchInRound > 0 ? `${whereYouAre(at)}, stitch ${at.stitchInRound}` : whereYouAre(at));
   }, [onProgress, stitches, built, alone]);
   const setProgress = useCallback((next: number) => {
     if (!onProgress) return;
