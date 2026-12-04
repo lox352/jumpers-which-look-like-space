@@ -73,6 +73,14 @@ describe("the sleeves' sky, folded under the arm", () => {
     }
   });
 
+  it("or, with the seam kept, files each sleeve whole, and leaves its sky as it was cut", () => {
+    const sheets = sheetsOf(garment, false);
+    strips.forEach((sleeve, i) => {
+      for (const { start, length } of sleeve) for (let k = 0; k < length; k++) expect(sheets[start + k]).toBe(1 + i);
+    });
+    expect(Array.from(sheets).some((s) => s >= 3)).toBe(false);
+  });
+
   it("files each folded strip as a surface of its own", () => {
     const sheets = sheetsOf(garment);
     strips.forEach((sleeve, i) => {

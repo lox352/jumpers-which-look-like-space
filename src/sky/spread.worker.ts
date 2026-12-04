@@ -2,7 +2,6 @@ import { knit, Construction } from "../garment/garment";
 import { Gauge, sizeById } from "../garment/sizes";
 import { conformal } from "./conformal";
 import { even } from "./even";
-import { fold } from "./fold";
 
 /*
  * The projections that are worked out, not read off - the even one and the
@@ -38,8 +37,9 @@ scope.onmessage = (e: MessageEvent<SpreadRequest>) => {
   const garment = knit(construction, sizeById(size), gauge, { wrist });
   const onProgress = (progress: number) => scope.postMessage({ id, progress });
   const coarse = gauge.stitches > COARSE.stitches + 4 ? knit(construction, sizeById(size), COARSE, { wrist }) : undefined;
-  const directions = fold(garment, kind === "conformal"
+  // Each sleeve cut down its underarm: folded there, or not, on the page (see fold.ts), which takes no time.
+  const directions = kind === "conformal"
     ? conformal(garment, { positions, onProgress, coarse }).directions
-    : even(garment, { positions, onProgress, coarse }));
+    : even(garment, { positions, onProgress, coarse });
   scope.postMessage({ id, directions }, [directions.buffer]);
 };

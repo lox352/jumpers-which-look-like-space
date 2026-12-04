@@ -92,7 +92,7 @@ To be served at <https://jumpers.whichlooklike.space>.
     the back marker and each sleeve joined only at the shoulder. It is
     solved at a coarse 16 by 16 tension and carried back to yours, a second
     or two in a worker.
-- **No seam under the sleeves:** a sleeve showing only the band of sky
+- **Under the sleeves, a fold or a seam:** a sleeve showing only the band of sky
   beside it would have to cut that band somewhere. Evenly spread and
   Conformal fold it instead (`src/sky/fold.ts`): round the outer half of
   the sleeve the sky runs across the band, and round the inner half it
@@ -100,7 +100,11 @@ To be served at <https://jumpers.whichlooklike.space>.
   only marks are two creases at the front and back of the arm where the
   sky turns back. Under the arm the fold starts as wide as the stitches
   picked up there and widens to half the sleeve over 8cm, so the sleeve
-  still meets the yoke as before.
+  still meets the yoke as before. Or, under "Under the sleeves", keep the
+  seam: the cut left where it is, down the inside of the arm where the
+  rounds begin, so each sleeve's sky runs once round, all of it different,
+  and jumps there. It is folded or not on the page, so changing it is
+  instant.
 - **Stars under the arms:** the side of the body under each arm looks out
   at the same sky as the sleeve over it, and with the sky folded, the two
   halves of a sleeve look out at the same sky too, so a star can fall in

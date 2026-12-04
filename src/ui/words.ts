@@ -13,8 +13,13 @@ export const YOKES: { id: Construction; name: string; note: string }[] = [
 
 export const PROJECTIONS = [
   { id: "radial" as const, name: "From the chest", note: "Each stitch shows the sky in its direction from the middle of the chest, as if the wearer stood in it." },
-  { id: "even" as const, name: "Evenly spread", note: "Equal areas of knitting, as it hangs, hold equal areas of sky, as nearly as they can while each patch keeps its shape. Each sleeve shows the sky beside it, carried on from the side of the body, so a star near the side can be on the body and the sleeve. Each sleeve's sky runs out round the arm and folds back under it, mirrored, so there is no seam on the underside." },
-  { id: "conformal" as const, name: "Conformal", note: "The knitting laid onto the sky keeping its shapes as it hangs, so a constellation looks as it does in the sky, only larger or smaller. Each round is close to a line of latitude, as on a hat. Each sleeve shows the sky beside it, carried on from the side of the body at the same scale, so a star near the side can be on the body and the sleeve. Each sleeve's sky runs out round the arm and folds back under it, mirrored, so there is no seam on the underside." },
+  { id: "even" as const, name: "Evenly spread", note: "Equal areas of knitting, as it hangs, hold equal areas of sky, as nearly as they can while each patch keeps its shape. Each sleeve shows the sky beside it, carried on from the side of the body, so a star near the side can be on the body and the sleeve." },
+  { id: "conformal" as const, name: "Conformal", note: "The knitting laid onto the sky keeping its shapes as it hangs, so a constellation looks as it does in the sky, only larger or smaller. Each round is close to a line of latitude, as on a hat. Each sleeve shows the sky beside it, carried on from the side of the body at the same scale, so a star near the side can be on the body and the sleeve." },
+];
+
+export const SLEEVES = [
+  { id: "folded" as const, name: "Folded, no seam", note: "Each sleeve's sky runs out round the outside of the arm and folds back under it, mirrored: no edge anywhere, only two creases where the sky turns back, and each sleeve shows half as much different sky, twice over." },
+  { id: "seam" as const, name: "A seam under the arm", note: "Each sleeve's sky runs once round the arm, all of it different, and meets itself down the inside of the arm, where the rounds begin: a seam, the sky either side of it far apart, out of sight with the arm down." },
 ];
 
 /** Where a design's sky came from, in words. */

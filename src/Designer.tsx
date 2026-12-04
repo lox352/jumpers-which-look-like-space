@@ -4,6 +4,7 @@ import { GAUGE_LIMITS, Gauge, defaultGauge, gaugeAllowed, sizeById, sizes } from
 import { yarnFor } from "./pattern/instructions";
 import { BEAD_SIZES, BEAD_TONES, Bead, HALFTONE, chartSky, floats, metres } from "./sky/chart";
 import { fromTheAxis, outermost, prepare, radial, sheetsOf } from "./sky/projection";
+import { fold } from "./sky/fold";
 import { Matrix, Vector, apply, axisAngle, multiply, mirrorOf, orthonormalise, presets, transpose } from "./sky/rotation";
 import { constellationAt } from "./sky/constellation";
 import { PIECE_NAMES, roundNumber } from "./pattern/instructions";
@@ -18,7 +19,7 @@ import { DragMode, Stage } from "./ui/Stage";
 import { frames } from "./ui/knitting";
 import type { SpreadKind, SpreadReply, SpreadRequest } from "./sky/spread.worker";
 import { useBody } from "./ui/useBody";
-import { PROJECTIONS, YOKES, whereWords } from "./ui/words";
+import { PROJECTIONS, SLEEVES, YOKES, whereWords } from "./ui/words";
 import { freeze } from "./jumpers/pack";
 import { Project, oldProgress, startProject, tookIn } from "./jumpers/projects";
 import { StartSheet } from "./ui/StartSheet";
@@ -94,10 +95,12 @@ export function Designer({ initial, projects, onHome, onStarted }: Props) {
     if (!garment || !positions || !radialDirections) return undefined;
     const once = design.underArms === "once" ? fromTheAxis(garment, positions) : undefined;
     if (spreadKind && spread?.for === positions && spread.kind === spreadKind) {
-      return prepare(spread.directions, { sheets: sheetsOf(garment), once });
+      // Each sleeve's sky comes cut down its underarm: folded there unless the design keeps the seam.
+      const folded = design.sleeves !== "seam";
+      return prepare(folded ? fold(garment, spread.directions.slice()) : spread.directions, { sheets: sheetsOf(garment, folded), once });
     }
     return prepare(radialDirections, { shows: outermost(garment, positions, radialDirections), once });
-  }, [garment, positions, radialDirections, spreadKind, spread, design.underArms]);
+  }, [garment, positions, radialDirections, spreadKind, spread, design.underArms, design.sleeves]);
   const spreadPending = !!spreadKind && spreadProgress !== undefined;
   // Whether the sky on the knitting is the one chosen, laid on the jumper as it lies on its body: only then can it be started.
   const skyReady = shapeKnown && !!projection && (!spreadKind || (!!spread && spread.for === positions && spread.kind === spreadKind));
@@ -399,6 +402,17 @@ export function Designer({ initial, projects, onHome, onStarted }: Props) {
             <p className="note">
               {PROJECTIONS.find((p) => p.id === design.projection)!.note}
             </p>
+            {spreadKind && (
+              <>
+                <h3>Under the sleeves</h3>
+                <div className="segmented wide" role="group" aria-label="Sleeves">
+                  {SLEEVES.map((s) => (
+                    <button key={s.id} aria-pressed={design.sleeves === s.id} onClick={() => update({ sleeves: s.id })}>{s.name}</button>
+                  ))}
+                </div>
+                <p className="note">{SLEEVES.find((s) => s.id === design.sleeves)!.note}</p>
+              </>
+            )}
           </section>
 
           <section className="block">
@@ -442,7 +456,9 @@ export function Designer({ initial, projects, onHome, onStarted }: Props) {
               {design.underArms === "both"
                 ? design.projection === "radial"
                   ? "The side of the body under each arm looks out at the same sky as the sleeve over it. Both take its stars, so they show when an arm is raised."
-                  : "A star can lie in more than one place: on a sleeve and on the side of the body under it, which look out at the same sky, and on both halves of a sleeve, whose sky folds back under the arm. It is beaded in each, so it shows wherever the arm is."
+                  : design.sleeves === "seam"
+                    ? "A star can lie in more than one place: on a sleeve and on the side of the body under it, which look out at the same sky. It is beaded in each, so it shows wherever the arm is."
+                    : "A star can lie in more than one place: on a sleeve and on the side of the body under it, which look out at the same sky, and on both halves of a sleeve, whose sky folds back under the arm. It is beaded in each, so it shows wherever the arm is."
                 : "Each star gets one bead. Where it could go in more than one place, it goes on whichever lies farthest out from the middle of the jumper: as it hangs, usually the outside of the sleeve. The figures' embroidery follows the beads."}
             </p>
             {sky && (

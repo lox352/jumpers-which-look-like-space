@@ -24,7 +24,7 @@ import { foldStrips } from "./fold";
  *   they can while each patch keeps its shape: see even.ts.
  */
 
-/** And a third, the conformal one: see conformal.ts. The even and conformal ones fold each sleeve's sky under the arm: see fold.ts. */
+/** And a third, the conformal one: see conformal.ts. The even and conformal ones cut each sleeve's sky down the underarm, or fold it there: see fold.ts. */
 export type ProjectionKind = "radial" | "even" | "conformal";
 
 export const radial = (garment: Garment, positions: Float32Array = garment.position): Float32Array => {
@@ -76,17 +76,17 @@ export const outermost = (garment: Garment, positions: Float32Array, directions:
  * the yoke and body together, and each sleeve by itself. The even and
  * conformal projections lay each its own sky, so a star can be on the
  * jumper more than once; the radial one lays one sky over the whole jumper.
- * A sleeve's sky is folded under the arm (see fold.ts), and the folded
- * strip is a surface of its own, so a star there is beaded on it as well as
- * on the rest of the sleeve. By stitch, which one it is on: 0 for the yoke
- * and body, 1 and 2 for the wearer's right and left sleeves, 3 and 4 for
- * their folded strips, or -1 for a rib.
+ * A sleeve's sky may be folded under the arm (see fold.ts), and then the
+ * folded strip is a surface of its own, so a star there is beaded on it as
+ * well as on the rest of the sleeve. By stitch, which one it is on: 0 for
+ * the yoke and body, 1 and 2 for the wearer's right and left sleeves, 3 and
+ * 4 for their folded strips, or -1 for a rib.
  */
 export const SHEETS = 5;
-export const sheetsOf = (g: Garment): Int8Array => {
+export const sheetsOf = (g: Garment, folded = true): Int8Array => {
   const sheets = Int8Array.from(g.piece, (p, s) =>
     g.kind[s] === Kind.Rib ? -1 : p === Piece.SleeveRight ? 1 : p === Piece.SleeveLeft ? 2 : 0);
-  foldStrips(g).forEach((strips, sleeve) => {
+  if (folded) foldStrips(g).forEach((strips, sleeve) => {
     for (const { start, length, half } of strips) {
       for (let k = 0; k < half; k++) sheets[start + k] = sheets[start + length - 1 - k] = 3 + sleeve;
     }

@@ -33,6 +33,8 @@ export interface Design {
   projection: ProjectionKind;
   /** Whether the side of the body under each arm takes the stars it shares with the sleeve over it. */
   underArms: UnderArms;
+  /** Evenly spread or conformal: whether each sleeve's sky folds back under the arm, or is cut there, a seam down the inside of the arm. */
+  sleeves: Sleeves;
   rotation: Matrix;
   mirrored: boolean;
   magnitudeLimit: number;
@@ -49,12 +51,15 @@ export interface Design {
   source?: SkySource;
 }
 
+export type Sleeves = "folded" | "seam";
+
 export const defaultDesign: Design = {
   construction: "round",
   size: "106",
   gauge: defaultGauge,
   projection: "radial",
   underArms: "both",
+  sleeves: "folded",
   rotation: presets[0].matrix,
   mirrored: true,
   magnitudeLimit: 4,
@@ -80,6 +85,7 @@ export const toAddress = (d: Design) => {
   if (d.gauge.stitches !== defaultGauge.stitches || d.gauge.rows !== defaultGauge.rows) p.set("gauge", `${d.gauge.stitches}x${d.gauge.rows}`);
   p.set("cast", d.projection);
   if (d.underArms !== "both") p.set("arms", d.underArms);
+  if (d.sleeves === "seam") p.set("sleeves", "seam");
   p.set("sky", encode(d.rotation));
   if (!d.mirrored) p.set("mirror", "0");
   p.set("mag", String(d.magnitudeLimit));
@@ -117,6 +123,7 @@ export const fromAddress = (text: string): Partial<Design> => {
   if (cast === "radial" || cast === "even" || cast === "conformal") out.projection = cast;
   // "sleeve" is what the one-bead choice was first called.
   if (p.get("arms") === "once" || p.get("arms") === "sleeve") out.underArms = "once";
+  if (p.get("sleeves") === "seam") out.sleeves = "seam";
   const sky = decode(p.get("sky"));
   if (sky) out.rotation = sky;
   if (p.get("mirror") === "0") out.mirrored = false;
