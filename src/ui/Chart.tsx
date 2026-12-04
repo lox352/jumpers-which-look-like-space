@@ -336,7 +336,7 @@ function KnitPanel(p: {
       {!step || !where ? (
         <div className="knit-step">
           <strong className="knit-what">Every stitch is knitted.</strong>
-          <p className="quiet">Weave in the ends and block it; the Pattern tells the embroidery and the finishing.</p>
+          <p className="quiet">What's left, the finishing and the embroidery, is under The jumper.</p>
           <div className="knit-actions"><button className="button ghost" onClick={p.onUndo}>Undo</button><button className="button ghost" onClick={p.onRestart}>Start again</button></div>
         </div>
       ) : (

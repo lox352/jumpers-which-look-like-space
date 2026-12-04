@@ -138,8 +138,11 @@ To be served at <https://jumpers.whichlooklike.space>.
   chart) names it and writes its knitting down: the yarn of every stitch,
   every bead and its star, the embroidery's lines, and the constellation
   each stitch looks out at (`src/jumpers/pack.ts`). From then on it is
-  knitted from its own pages, away from the designer: Knit, Pattern, and
-  On the body, where what is knitted is in colour and the rest pale.
+  knitted from its own pages, away from the designer: Knit, which is the
+  chart and nothing else, and The jumper. That shows it on a body, with what
+  is knitted in colour and the rest pale. Beside it are the parts of a pattern
+  the chart can't say: what it's made of (yarn in balls, needles, tension,
+  beads by size and tone, measurements) and the finishing and embroidery.
   Nothing changed in the designer, and nothing the site later changes
   about how the sky is laid on, moves a stitch of it. Only what moves no
   stitch can change there: its yarns' colours as shown, and whether its
@@ -166,7 +169,7 @@ To be served at <https://jumpers.whichlooklike.space>.
   stitches of that colour come before a change, each bead and how to place
   it, and the steps that are not stitches: casting on, putting a sleeve on
   hold, picking up. The chart follows you and veils what is done.
-- **Pattern:** the rest, ready to print. It has the sizes, materials (yarn,
+- **Pattern:** in the designer, the rest, ready to print. It has the sizes, materials (yarn,
   needles, beads by size and tone, thread) and tension. It explains how to
   read the chart and gives every round of the shaping in words, checked
   against the knitting by tests. It ends with the embroidery and finishing.

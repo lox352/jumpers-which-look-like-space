@@ -5,7 +5,7 @@ import { Stretch, threadMetres } from "../sky/embroidery";
 import { Design, designAt, toAddress } from "../state";
 import { Project, fingerprintOf, linkOf, loadKnitting, removeProject, safariTab, updateProject } from "../jumpers/projects";
 import { Chart } from "./Chart";
-import { Pattern } from "./Pattern";
+import { Finishing, MadeOf } from "./Makings";
 import { Stage } from "./Stage";
 import { frames } from "./knitting";
 import { useBody } from "./useBody";
@@ -13,14 +13,15 @@ import { PROJECTIONS, YOKES, knittedShare, skyWords, whereWords } from "./words"
 
 /*
  * A jumper being knitted: its own pages, away from the designer. The
- * knitting, a step at a time; the pattern; and the jumper on a body, as
- * far as it is knitted. Its stitches are as they were written down when it
+ * knitting, a step at a time, and nothing else beside it; and the jumper
+ * itself, on a body as far as it is knitted, with what it is made of and
+ * how to finish it: the parts of a pattern its chart can't say. Its stitches are as they were written down when it
  * was started (see jumpers/pack.ts): only its colours, as they are shown,
  * and its embroidery can change here. Anything else is a copy, made in the
  * designer.
  */
 
-export type Tab = "knit" | "pattern" | "body";
+export type Tab = "knit" | "body";
 
 interface Props {
   project: Project;
@@ -132,13 +133,12 @@ export function JumperPage({ project, tab, onTab, onHome, onCopy }: Props) {
         </h1>
         <div className="segmented" role="group" aria-label="View">
           <button aria-pressed={tab === "knit"} onClick={() => onTab("knit")}>Knit</button>
-          <button aria-pressed={tab === "pattern"} onClick={() => onTab("pattern")}>Pattern</button>
-          <button aria-pressed={tab === "body"} onClick={() => onTab("body")}>On the body</button>
+          <button aria-pressed={tab === "body"} onClick={() => onTab("body")}>The jumper</button>
         </div>
       </header>
 
       <main className="workspace">
-        <section className={`viewport view-${tab === "knit" ? "chart" : tab}`} aria-label={tab === "knit" ? "The knitting" : tab === "pattern" ? "The pattern" : "The jumper on a body"}>
+        <section className={`viewport view-${tab === "knit" ? "chart" : tab}`} aria-label={tab === "knit" ? "The knitting" : "The jumper on a body"}>
           {!knitting ? (
             <div className="trouble">
               <h2>This jumper's chart is missing</h2>
@@ -169,21 +169,6 @@ export function JumperPage({ project, tab, onTab, onHome, onCopy }: Props) {
               onProgress={onProgress}
               startOpen={progress < garment.count}
             />
-          ) : tab === "pattern" ? (
-            floatReport && yarnMetres && (
-              <Pattern
-                garment={garment}
-                beads={knitting.beads}
-                yarnMetres={yarnMetres}
-                floats={floatReport}
-                embroidery={design.embroidery ? knitting.embroidery : undefined}
-                rotation={design.rotation}
-                night={design.night}
-                milky={design.milky}
-                thread={design.thread}
-                onChart={() => onTab("knit")}
-              />
-            )
           ) : (
             positions && stitchFrames && shown && (
               <>
@@ -242,17 +227,33 @@ export function JumperPage({ project, tab, onTab, onHome, onCopy }: Props) {
             {tab !== "knit" && <button className="button wide" onClick={() => onTab("knit")}>{done ? "Look back over it" : progress > 0 ? "Carry on knitting" : "Start knitting"}</button>}
           </section>
 
+          {tab === "body" && knitting && garment && fits && floatReport && yarnMetres && (
+            <>
+              <MadeOf
+                garment={garment}
+                beads={knitting.beads}
+                yarnMetres={yarnMetres}
+                floats={floatReport}
+                embroidery={design.embroidery ? knitting.embroidery : undefined}
+                night={design.night}
+                milky={design.milky}
+                thread={design.thread}
+              />
+              <Finishing embroidery={design.embroidery ? knitting.embroidery : undefined} done={done} />
+            </>
+          )}
+
           <section className="block">
             <h2>Colours</h2>
             <p className="note first">As they are shown here. Change them whenever you like: they move no stitch.</p>
             <div className="yarns">
               <label className="yarn">
                 <input type="color" value={design.night} onChange={(e) => change({ night: e.target.value })} />
-                <span>Night<small>{yarnMetres ? `about ${yarnMetres[0]}m` : ""}</small></span>
+                <span>Night<small>{yarnMetres && tab === "knit" ? `about ${yarnMetres[0]}m` : ""}</small></span>
               </label>
               <label className="yarn">
                 <input type="color" value={design.milky} onChange={(e) => change({ milky: e.target.value })} />
-                <span>Milky Way<small>{yarnMetres ? `about ${yarnMetres[1]}m` : ""}</small></span>
+                <span>Milky Way<small>{yarnMetres && tab === "knit" ? `about ${yarnMetres[1]}m` : ""}</small></span>
               </label>
             </div>
             <label className="check embroider">

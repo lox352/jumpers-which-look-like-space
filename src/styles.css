@@ -456,3 +456,11 @@ button { cursor: pointer; }
   .sheet-backdrop { place-items: end center; padding: 0; }
   .sheet { border-radius: 16px 16px 0 0; max-height: 92dvh; }
 }
+
+/* A jumper's makings, beside it on its page. */
+.finishing { margin: 0; padding-left: 20px; display: grid; gap: 8px; font-size: 13.5px; line-height: 1.5; }
+.more { margin-top: 10px; }
+.more summary { cursor: pointer; color: var(--accent); font-size: 13px; min-height: 32px; display: flex; align-items: center; }
+.more .facts { margin-top: 10px; }
+.block .facts .swatch.big { vertical-align: -1px; }
+.block .tally tbody th { white-space: nowrap; }

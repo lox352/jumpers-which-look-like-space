@@ -11,7 +11,7 @@ import { JumperPage, Tab } from "./ui/JumperPage";
  * is which is in the address, after the #:
  *
  *   jumpers                 your jumpers
- *   jumper=<id>[&on=...]    a jumper's pages: its knitting, its pattern (on=pattern), on the body (on=body)
+ *   jumper=<id>[&on=...]    a jumper's pages: its knitting, or the jumper itself (on=body; on=pattern, from before, opens it too)
  *   keep=<link>             a jumper from its link, to keep here
  *   design                  the designer, on the design last worked on
  *   yoke=...                the designer, on the design the address is
@@ -40,7 +40,7 @@ const routeOf = (hash: string): Route => {
   const id = p.get("jumper");
   if (id) {
     const on = p.get("on");
-    return { page: "jumper", id, tab: on === "pattern" || on === "body" ? on : "knit" };
+    return { page: "jumper", id, tab: on === "body" || on === "pattern" ? "body" : "knit" };
   }
   const link = p.get(LINK);
   if (link) return { page: "keep", link };
