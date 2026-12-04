@@ -1,3 +1,4 @@
+import { Shaper, bodyFor, girthAt } from "./shaper";
 import { Gauge, Size, defaultGauge } from "./sizes";
 import { Vec, add, cross, dot, lerp, normalise, scale, sub } from "./vector";
 
@@ -10,9 +11,11 @@ import { Vec, add, cross, dot, lerp, normalise, scale, sub } from "./vector";
  * cast-on. The three yokes differ only in where the yoke's increases go:
  *
  * - round: a few increase rounds spread evenly all the way round;
- * - raglan: two increases either side of four lines, from the neck down;
- * - fitted: round above, then raglan lines for the last part of the yoke,
- *   so the yoke sits closer over the shoulders.
+ * - raglan: four lines of two stitches from the neck down, a marker between
+ *   each line's two, and an increase either side of each line;
+ * - fitted: a round yoke shaped by the body it is worn on: every other round
+ *   grows as much as the body does round there, its increases where the body
+ *   has the room for them and the same either side (see shaper.ts).
  *
  * Each stitch is also placed in space, worn: y up, the front facing +z, the
  * wearer's left at +x, the underarms at y = 0, and the arms held out and
@@ -85,6 +88,16 @@ export interface Counts {
   wrist: number;
 }
 
+/** A stitch marker on the needles, from the round it is placed in to the one it comes off in. */
+export interface Marker {
+  /** What it marks: "the start of the round", "the right back raglan". */
+  name: string;
+  /** It marks the start of the round, so stands before each round's first stitch. */
+  atStart: boolean;
+  /** Each round it is on, in order: the round, as an index into rounds, and the stitch it stands just before. */
+  on: { round: number; before: number }[];
+}
+
 export interface Garment {
   construction: Construction;
   size: Size;
@@ -130,6 +143,12 @@ export interface Garment {
   rowCm: number;
   /** The middle of the chest, where a radial projection looks out from. */
   centre: Vec;
+  /**
+   * The stitch markers: the start of the round on the neck, yoke and body,
+   * from the join at the middle of the back, and on each sleeve from its
+   * underarm; and a raglan's four, one in the middle of each line.
+   */
+  markers: Marker[];
 }
 
 const multiple = (stitches: number, of: number, least = of) =>
@@ -144,6 +163,8 @@ interface YokeRound {
   t: number[];
   /** The stitches of the round that are make-ones, and which way each leans. */
   increases: Map<number, "L" | "R">;
+  /** A raglan's: where each of its four lines' markers stands, before this stitch of the round. */
+  lines?: number[];
 }
 
 const evenly = (count: number, among: number): number[] =>
@@ -164,12 +185,14 @@ const uniformRound = (length: number, increases: number): YokeRound => ({
 /** A yoke round in segments, each over its share of the lower edge. */
 const segmentedRound = (segments: Segments, finalShares: number[], increases: Map<number, "L" | "R">): YokeRound => {
   const t: number[] = [];
+  const lines: number[] = [];
   let start = 0;
   segments.forEach((count, k) => {
+    if (k > 0) lines.push(t.length);
     for (let i = 0; i < count; i++) t.push(start + ((i + 0.5) / count) * finalShares[k]);
     start += finalShares[k];
   });
-  return { length: t.length, t, increases };
+  return { length: t.length, t, increases, lines };
 };
 
 /**
@@ -196,9 +219,9 @@ const raglanRounds = (from: Segments, to: Segments, rounds: number, finalShares:
     now.forEach((count, k) => {
       const grew = (k === 1 || k === 3) ? sleeve : body;
       if (grew) {
-        // Beside each line, leaning away from it: a back half grows at its line, the rest at both ends.
-        if (k !== 4) increases.set(start + count - 1, "R");
-        if (k !== 0) increases.set(start, "L");
+        // Either side of each line of two, its stitches one each side of its marker, leaning away from it: a back half grows at its line, the rest at both ends.
+        if (k !== 4) increases.set(start + count - 2, "R");
+        if (k !== 0) increases.set(start + 1, "L");
       }
       start += count;
     });
@@ -207,15 +230,41 @@ const raglanRounds = (from: Segments, to: Segments, rounds: number, finalShares:
   return result;
 };
 
-/** A total shared out between the segments in the final yoke's proportions, keeping each line's parity. */
-const proportional = (total: number, finalSegments: Segments): Segments => {
-  const final = finalSegments.reduce((a, b) => a + b, 0);
-  const sleeve = multiple((total * finalSegments[1]) / final, 2);
-  const front = (total - 2 * sleeve) / 2;
-  return [front / 2, sleeve, front, sleeve, front / 2];
+/**
+ * A fitted yoke: a round yoke shaped by the body. Every other round, the last
+ * one of them, grows by as much as the body grows round from the round
+ * before, and puts its increases where the body has the room for them, the
+ * same either side of the middle of the back and front (see shaper.ts).
+ * Each stitch is drawn where the shaping leaves it round the neck at the
+ * top, and evenly round the lower edge at the bottom.
+ */
+const fittedRounds = (neck: number, yoke: number, rounds: number, size: Size, gauge: Gauge): YokeRound[] => {
+  const body = bodyFor(size.chestCm);
+  const roundsPerCm = gauge.rows / 10;
+  const shaper = new Shaper({ body, neck, roundsPerCm });
+  const top = girthAt(body, 0), bottom = girthAt(body, rounds / roundsPerCm);
+  const target = (r: number) => neck + ((yoke - neck) * (girthAt(body, (r + 1) / roundsPerCm) - top)) / (bottom - top);
+  const result: YokeRound[] = [];
+  let length = neck;
+  for (let r = 0; r < rounds; r++) {
+    let next = length;
+    if (r === rounds - 1) next = yoke;
+    else if ((rounds - 1 - r) % 2 === 0) next = Math.min(yoke, Math.max(length, 2 * Math.round(target(r) / 2)));
+    const places = shaper.place(next);
+    const made = new Uint8Array(next);
+    for (const p of places) made[p] = 1;
+    shaper.knit(made);
+    const B = shaper.division();
+    const f = (r + 1) / rounds;
+    const t = Array.from({ length: next }, (_, i) => (1 - f) * ((B[i] + B[i + 1]) / 2) + f * ((i + 0.5) / next));
+    // Mirrored: those on the way out from the back to the front lean left, those on the way back lean right.
+    result.push({ length: next, t, increases: new Map(places.map((p) => [p, p < next / 2 ? "L" : "R"])) });
+    length = next;
+  }
+  return result;
 };
 
-const yokeRounds = (construction: Construction, neck: number, final: Segments, rounds: number): YokeRound[] => {
+const yokeRounds = (construction: Construction, neck: number, final: Segments, rounds: number, size: Size, gauge: Gauge): YokeRound[] => {
   const yoke = final.reduce((a, b) => a + b, 0);
   const shares = final.map((count) => count / yoke);
   if (construction === "raglan") {
@@ -223,23 +272,17 @@ const yokeRounds = (construction: Construction, neck: number, final: Segments, r
     const front = (neck - 2 * sleeve) / 2;
     return raglanRounds([front / 2, sleeve, front, sleeve, front / 2], final, rounds, shares);
   }
-  // Round, and the top of the fitted: increase rounds spread down the yoke, each growing the yoke by the same factor.
-  const roundPart = construction === "round" ? rounds : Math.round(rounds * 0.55);
-  const reach = construction === "round" ? yoke : multiple(neck + 0.55 * (yoke - neck), 4);
-  const steps = construction === "round" ? 5 : 3;
-  const at = (construction === "round" ? [0.1, 0.28, 0.46, 0.64, 0.82] : [0.15, 0.45, 0.75]).map((f) =>
-    Math.floor(f * roundPart),
-  );
+  if (construction === "fitted") return fittedRounds(neck, yoke, rounds, size, gauge);
+  // Round: increase rounds spread down the yoke, each growing the yoke by the same factor.
+  const steps = 5;
+  const at = [0.1, 0.28, 0.46, 0.64, 0.82].map((f) => Math.floor(f * rounds));
   const result: YokeRound[] = [];
   let length = neck;
-  for (let r = 0; r < roundPart; r++) {
+  for (let r = 0; r < rounds; r++) {
     const step = at.indexOf(r);
-    const next = step < 0 ? length : step === steps - 1 ? reach : multiple(neck * (reach / neck) ** ((step + 1) / steps), 4);
+    const next = step < 0 ? length : step === steps - 1 ? yoke : multiple(neck * (yoke / neck) ** ((step + 1) / steps), 4);
     result.push(uniformRound(next, next - length));
     length = next;
-  }
-  if (construction === "fitted") {
-    result.push(...raglanRounds(proportional(reach, final), final, rounds - roundPart, shares));
   }
   return result;
 };
@@ -276,7 +319,7 @@ export const knit = (construction: Construction, size: Size, gauge: Gauge = defa
   const hemRounds = down(size.hemRibCm);
   const sleeveRounds = down(size.sleeveLengthCm - size.cuffRibCm);
   const cuffRounds = down(size.cuffRibCm);
-  const yoke = yokeRounds(construction, neck, final, yokeDepth);
+  const yoke = yokeRounds(construction, neck, final, yokeDepth, size, gauge);
   if (yoke.at(-1)!.length !== yokeCount) throw new Error("the yoke does not reach its count");
 
   // ---- the pose
@@ -518,11 +561,31 @@ export const knit = (construction: Construction, size: Size, gauge: Gauge = defa
     }
   }
 
+  // ---- the markers
+  const markers: Marker[] = [];
+  const startOf = (name: string, ...pieces: PieceId[]) => markers.push({
+    name,
+    atStart: true,
+    on: rounds.flatMap((round, k) => (pieces.includes(round.piece) ? [{ round: k, before: round.start }] : [])),
+  });
+  startOf("the start of the round", Piece.Neck, Piece.Yoke, Piece.Body, Piece.Hem);
+  startOf("the right sleeve's start of the round", Piece.SleeveRight, Piece.CuffRight);
+  startOf("the left sleeve's start of the round", Piece.SleeveLeft, Piece.CuffLeft);
+  if (yoke[0].lines) {
+    const yokeAt = rounds.findIndex((round) => round.piece === Piece.Yoke);
+    ["the right back raglan", "the right front raglan", "the left front raglan", "the left back raglan"].forEach((name, k) => markers.push({
+      name,
+      atStart: false,
+      on: yoke.map((round, r) => ({ round: yokeAt + r, before: rounds[yokeAt + r].start + round.lines![k] })),
+    }));
+  }
+
   return {
     construction,
     size,
     gauge,
     count: id,
+    markers,
     below,
     into,
     intoSecond,

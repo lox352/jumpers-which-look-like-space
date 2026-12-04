@@ -232,6 +232,7 @@ export function Chart(props: Props) {
           roundPieces={base.roundPieces}
           overlay={overlay}
           pickerNote={pickerNote}
+          markers={base.markers}
         />
       </div>
 

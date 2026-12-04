@@ -22,8 +22,8 @@ import type { SpreadKind, SpreadReply, SpreadRequest } from "./sky/spread.worker
 
 const YOKES: { id: Construction; name: string; note: string }[] = [
   { id: "round", name: "Round", note: "Increases spread round the whole yoke in a few rounds: the sky runs on unbroken over the shoulders." },
-  { id: "fitted", name: "Fitted", note: "Round for the first half of the yoke, then four lines of increases shape the shoulders closer." },
-  { id: "raglan", name: "Raglan", note: "Four lines of increases from the neck to the underarms, sleeves and body growing apart." },
+  { id: "fitted", name: "Fitted", note: "A round yoke shaped to the body: increases go where the shoulders need the room, the same either side." },
+  { id: "raglan", name: "Raglan", note: "Four lines of two stitches from the neck to the underarms, a marker in each, increases either side." },
 ];
 
 const PROJECTIONS = [

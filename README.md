@@ -9,8 +9,25 @@ To be served at <https://jumpers.whichlooklike.space>.
 
 ## What it does
 
-- **Yoke:** round, fitted (round for the first half, then raglan lines) or
-  raglan, in six sizes from an 86 to a 136cm finished chest.
+- **Yoke:** round, fitted or raglan, in six sizes from an 86 to a 136cm
+  finished chest. A raglan's four lines are two stitches wide, a marker
+  between each line's two and an increase either side.
+- **Fitted, shaped by the body,** as Sweat Shop shapes a yoke
+  (`garment/shaper.ts`): every other round grows by as much as the body
+  grows round there, and puts its increases where the body has the room for
+  them, the same either side of the middle of the back and front, so that
+  the fabric lies without stretching or bunching. Where the room is was
+  measured once on each size's body (`scripts/yoke-room.py`, written to
+  `src/data/yoke-room.json`): the body filled in as a 5cm ball rolled over it
+  would leave it, a ring as long as the neck laid on it, and lines run
+  straight down from it as a yoke's columns run, the room the width between
+  them, in 48 sectors every half centimetre. Laid on its body, a fitted yoke
+  is about five times as even as a round one increased evenly.
+- **Markers:** the start of the round, placed at the middle of the back as
+  the neck is joined, runs up the chart's edge on the yoke and the body, and
+  each sleeve has its own; a raglan's four run up their lines. Each is drawn
+  as Sweat Shop draws one: dashed ahead, heavy in the round it is reached in
+  next, grey behind.
 - **Tension:** 28 stitches and 32 rounds to 10cm as standard, or any from
   16 to 36 stitches, with at least as many rounds. The jumper is knitted
   afresh at that tension, and the shape settled on a body at the standard

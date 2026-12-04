@@ -1,4 +1,4 @@
-import { Garment, Piece, Stitch } from "../garment/garment";
+import { Garment, Marker, Piece, Stitch } from "../garment/garment";
 import { Gauge } from "../garment/sizes";
 import { BEAD_SIZES, BEAD_TONES, Bead } from "../sky/chart";
 
@@ -76,13 +76,28 @@ const heldBefore = (g: Garment, round: number): Map<number, number> => {
   return held;
 };
 
+/** The markers that are not the start of the round - a raglan's four - by the stitch each stands just before, round by round. */
+const markersOf = new WeakMap<Garment, Map<number, { marker: Marker; first: boolean }>>();
+export const markerBefore = (g: Garment, s: number): { marker: Marker; first: boolean } | undefined => {
+  let at = markersOf.get(g);
+  if (!at) {
+    at = new Map();
+    for (const marker of g.markers) {
+      if (marker.atStart) continue;
+      marker.on.forEach(({ before }, k) => at!.set(before, { marker, first: k === 0 }));
+    }
+    markersOf.set(g, at);
+  }
+  return at.get(s);
+};
+
 /** A run of one thing worked a number of times. */
 interface Token { word: string; count: number }
 
 const say = ({ word, count }: Token) => {
   if (word === "k" || word === "p") return `${word}${count}`;
   if (word === "cast on" || word === "pick up and knit") return `${word} ${count}`;
-  if (word.startsWith("slip")) return word;
+  if (word.startsWith("slip") || word === "pm" || word === "sm") return word;
   return count > 1 ? `${word} ${count} times` : word;
 };
 
@@ -122,6 +137,9 @@ const tokensOf = (g: Garment, round: number): Token[] => {
     const h = held.get(s);
     // The round meets the right sleeve first.
     if (h) tokens.push({ word: `slip ${h} to waste yarn for the ${tokens.some((t) => t.word.startsWith("slip")) ? "left" : "right"} sleeve`, count: 1 });
+    // A raglan's markers: placed in its first round, slipped after.
+    const marker = markerBefore(g, s);
+    if (marker) tokens.push({ word: marker.first ? "pm" : "sm", count: 1 });
     const word = STITCH_WORDS[g.stitch[s]].short;
     const last = tokens[tokens.length - 1];
     if (last && last.word === word) last.count++;
@@ -162,8 +180,11 @@ export const pieceWords = (g: Garment, piece: number): RoundWords[] => {
     if (plain) text = "Knit, in the colours of the chart";
     else if (rib) text = "[k1, p1] to the end";
     else {
-      const parts = compress(tokensOf(g, k));
-      text = parts.length <= 14 ? parts.join(", ") : summary(g, k);
+      const tokens = tokensOf(g, k);
+      const parts = compress(tokens);
+      // A raglan's round is always spelled out, its markers and all: four lines, each with its increases.
+      const marked = tokens.some((t) => t.word === "pm" || t.word === "sm");
+      text = parts.length <= (marked ? 32 : 14) ? parts.join(", ") : summary(g, k);
     }
     out.push({ from: k, to: k, text, stitches: r.length });
   }
@@ -181,6 +202,9 @@ const summary = (g: Garment, round: number) => {
   }
   const made = at.length;
   const gaps = at.map((i, k) => (k + 1 < made ? at[k + 1] - i - 1 : r.length - i - 1 + at[0]));
+  if (g.construction === "fitted") {
+    return `Increase ${made} stitches where the body wants them, the same either side: M1L on the way round to the middle of the front, M1R on the way back, where the chart shows them`;
+  }
   const least = Math.min(...gaps), most = Math.max(...gaps);
   const every = least === most ? `${least}` : `${least} or ${most}`;
   return `Increase ${made} stitches evenly: knit ${every}, M1L, and so on round, where the chart shows them`;
@@ -226,7 +250,8 @@ export const stepAt = (g: Garment, yarn: Uint8Array, beadAt: Map<number, Bead>, 
   if (!bead && runs) {
     const held = heldBefore(g, g.round[s]);
     while (
-      s + count < end && g.stitch[s + count] === code && yarn[s + count] === yarn[s] && !beadAt.has(s + count) && !held.has(s + count)
+      s + count < end && g.stitch[s + count] === code && yarn[s + count] === yarn[s] && !beadAt.has(s + count) && !held.has(s + count) &&
+      !markerBefore(g, s + count)
     ) count++;
   }
   return { stitch: s, count, yarn: yarn[s], code, bead };
@@ -263,10 +288,15 @@ export const notesBefore = (g: Garment, s: number): string[] => {
         break;
       case Piece.Yoke:
         notes.push(`Change to ${yarnFor(g.gauge).main} needles. The colourwork begins: join the Milky Way yarn where the chart first asks for it.`);
-        if (g.construction !== "round") notes.push("Place a marker either side of each sleeve's stitches as the raglan lines begin, and work each line's increases beside its marker, leaning away from it.");
+        if (g.construction === "raglan") {
+          notes.push("The four raglan lines are two stitches wide, with a marker between each line's two: place them in this round where the chart shows them. To increase beside a line, knit to one stitch before its marker, M1R, k1, slip the marker, k1, M1L: each line's two stitches stay plain, and its increases lean away from it.");
+        }
+        if (g.construction === "fitted") {
+          notes.push("The yoke is shaped to the body: every other round increases as much as a body grows round there, and puts its new stitches where the body has the room, the same either side of the middle of the back and front. The chart shows where each one goes.");
+        }
         break;
       case Piece.Body:
-        notes.push(`The dividing round: the sleeves go on hold and the underarms are cast on, ${counts.underarm} stitches each.`);
+        notes.push(`The dividing round: the sleeves go on hold and the underarms are cast on, ${counts.underarm} stitches each.${g.construction === "raglan" ? " Take the raglan markers off as you come to them, and keep the start of the round's." : ""}`);
         break;
       case Piece.Hem:
       case Piece.CuffRight:
@@ -281,6 +311,8 @@ export const notesBefore = (g: Garment, s: number): string[] => {
       }
     }
   }
+  const marker = markerBefore(g, s);
+  if (marker) notes.push(marker.first ? `Place a marker: ${marker.marker.name}'s, between the line's two stitches.` : `Slip the marker: ${marker.marker.name}'s.`);
   if (r.piece === Piece.Body && r.index === 0) {
     const held = heldBefore(g, k).get(s);
     if (held) notes.push(`Slip the next ${held} stitches, the ${at < r.length / 2 ? "right" : "left"} sleeve's, onto waste yarn.`);

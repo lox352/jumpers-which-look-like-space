@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Stitch as Code, constructions, knit } from "../garment/garment";
+import { Stitch as Code, Piece, constructions, knit } from "../garment/garment";
 import { sizes } from "../garment/sizes";
 import { worksInto } from "../sweatshop/pattern/Stitch";
 import { fromSweatShop, inYarns, knittingOf, toSweatShop } from "./sweatshop";
@@ -36,6 +36,21 @@ describe("the jumper as Sweat Shop's chart reads it", () => {
       expect(k.rounds.flat()).toEqual(Array.from({ length: g.count }, (_, s) => toSweatShop(s)));
     });
   }
+
+  it("draws a raglan's markers up the yoke's chart, and the start of the round up each piece's", () => {
+    const g = knit("raglan", sizes[1]);
+    const { markers, layout } = knittingOf(g);
+    const yokeRows = new Set(g.rounds.flatMap((r) => (r.piece === Piece.Yoke ? [layout.cells.get(toSweatShop(r.start))!.row] : [])));
+    const raglans = markers.filter((m) => !m.atStart);
+    expect(raglans).toHaveLength(4);
+    for (const line of raglans) {
+      expect(line.route.length).toBe(yokeRows.size);
+      expect(line.route.every((row) => yokeRows.has(row.row))).toBe(true);
+    }
+    // Neck and yoke, body and hem, and each sleeve with its cuff.
+    expect(markers.filter((m) => m.atStart)).toHaveLength(4);
+    for (const line of markers.filter((m) => m.atStart)) expect(new Set(line.route.map((row) => row.after)).size).toBe(1);
+  });
 
   it("changes only the yarns for a new sky", () => {
     const g = knit("round", sizes[0]);

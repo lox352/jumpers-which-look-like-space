@@ -3,6 +3,7 @@ import type { Stitch } from "../sweatshop/pattern/Stitch";
 import type { KindId } from "../sweatshop/pattern/kinds";
 import type { RoundKind } from "../sweatshop/pattern/rounds";
 import { type ChartLayout, layOutSweater } from "../sweatshop/reading/layout";
+import { type MarkerLine, type MarkerRow, startLine } from "../sweatshop/reading/view";
 import { PIECE_NAMES, roundNumber } from "./instructions";
 
 /*
@@ -61,6 +62,8 @@ export interface Knitting {
   /** What else to say of a round: "rib". */
   labels: string[];
   layout: ChartLayout;
+  /** The stitch markers, each a line up its piece's chart. */
+  markers: MarkerLine[];
 }
 
 /** Sweat Shop's id for one of our stitches, and back. */
@@ -96,5 +99,55 @@ export const knittingOf = (g: Garment, yarn: Uint8Array = new Uint8Array(g.count
   const labels = g.rounds.map((r) => (r.rib ? "rib" : ""));
   // layOutSweater reads the rounds it is given and keeps them: a copy each, so ours stay as they are.
   const layout = layOutSweater(stitches, rounds.map((r) => r.slice()), kinds, roundPieces);
-  return { stitches, rounds, kinds, roundPieces, names, labels, layout };
+  return { stitches, rounds, kinds, roundPieces, names, labels, layout, markers: markerLines(g, layout) };
+};
+
+/**
+ * The garment's markers as lines up the chart, one a piece's chart: a raglan
+ * line's marker between the line's two stitches, to the left of the column of
+ * the one before it, reached once that one is worked; a start of the round at
+ * the chart's edge, beside each round's first stitch, passed as the round
+ * before ends. A start of the round that runs on from the yoke's chart to the
+ * body's is two lines, one up each.
+ */
+const markerLines = (g: Garment, layout: ChartLayout): MarkerLine[] => {
+  const lines: MarkerLine[] = [];
+  for (const marker of g.markers) {
+    // Split where the marker goes on from one chart to another.
+    const runs: (typeof marker.on)[] = [];
+    marker.on.forEach((at, k) => {
+      if (k === 0 || pieceOf[g.rounds[at.round].piece] !== pieceOf[g.rounds[marker.on[k - 1].round].piece]) runs.push([]);
+      runs[runs.length - 1].push(at);
+    });
+    for (const run of runs) {
+      const route: MarkerRow[] = [];
+      for (const { round, before } of run) {
+        const start = toSweatShop(g.rounds[round].start);
+        const cell = layout.cells.get(toSweatShop(marker.atStart ? before : before - 1));
+        if (!cell) continue;
+        const column = Math.round(cell.column);
+        const row: MarkerRow = marker.atStart
+          ? { row: cell.row, after: column, passed: start - 1, start, beside: column }
+          : { row: cell.row, after: column, passed: toSweatShop(before - 1), start };
+        if (route.length && route[route.length - 1].row === row.row) route[route.length - 1] = row;
+        else route.push(row);
+      }
+      if (route.length === 0) continue;
+      const last = run[run.length - 1];
+      const end = g.rounds[last.round];
+      // A start of the round still on the needles at the end of a piece's chart: behind you once the round after it is begun.
+      if (marker.atStart) route[route.length - 1].upTo = toSweatShop(end.start + end.length - 1);
+      const lined = marker.atStart ? startLine(route) : route;
+      lines.push({
+        marker: marker.name,
+        after: lined[0].after,
+        from: lined[0].row,
+        to: lined[lined.length - 1].row,
+        placed: lined[0].passed,
+        route: lined,
+        ...(marker.atStart ? { atStart: true } : {}),
+      });
+    }
+  }
+  return lines;
 };

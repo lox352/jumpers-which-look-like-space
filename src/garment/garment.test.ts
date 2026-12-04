@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Kind, Piece, Stitch, constructions, knit } from "./garment";
+import { Shaper, bodyFor } from "./shaper";
 import { sizes } from "./sizes";
 
 describe.each(constructions)("a %s yoke", (construction) => {
@@ -106,4 +107,74 @@ it.each(constructions)("knits a %s jumper's every stitch into exactly the stitch
     expect(codes(Stitch.CastOn)).toBe(2 * g.counts.underarm);
     expect(codes(Stitch.PickUp)).toBe(2 * g.counts.underarm);
   }
+});
+
+describe("a fitted yoke, shaped by the body", () => {
+  it.each(sizes.map((size) => [size.id, size] as const))("increases the same either side, size %s", (_, size) => {
+    const g = knit("fitted", size);
+    for (const round of g.rounds.filter((r) => r.piece === Piece.Yoke)) {
+      const n = round.length;
+      for (let i = 0; i < n; i++) {
+        const here = g.stitch[round.start + i], there = g.stitch[round.start + n - 1 - i];
+        if (here === Stitch.M1L) expect(there).toBe(Stitch.M1R);
+        else if (here === Stitch.M1R) expect(there).toBe(Stitch.M1L);
+        else expect(there).toBe(here);
+      }
+    }
+  });
+
+  it("lies far more evenly on its body than a round yoke increased evenly", () => {
+    const unevenness = (construction: "fitted" | "round") => {
+      const g = knit(construction, sizes[2]);
+      const shaper = new Shaper({ body: bodyFor(sizes[2].chestCm), neck: g.counts.neck, roundsPerCm: g.gauge.rows / 10 });
+      let sum = 0, n = 0;
+      for (const round of g.rounds.filter((r) => r.piece === Piece.Yoke)) {
+        shaper.knit(Array.from({ length: round.length }, (_, i) => (g.kind[round.start + i] === Kind.Increase ? 1 : 0)));
+        sum += shaper.unevenness();
+        n++;
+      }
+      return sum / n;
+    };
+    expect(unevenness("fitted")).toBeLessThan(0.5 * unevenness("round"));
+  });
+
+  it("never increases in two rounds running", () => {
+    const g = knit("fitted", sizes[2]);
+    const yoke = g.rounds.filter((r) => r.piece === Piece.Yoke);
+    yoke.forEach((round, r) => {
+      if (r > 0 && round.length > yoke[r - 1].length) expect(yoke[r - 1].length).toBe(r > 1 ? yoke[r - 2].length : g.counts.neck);
+    });
+  });
+});
+
+describe("the markers", () => {
+  it("keeps a raglan's lines two plain stitches wide, its marker between them, each over the line below", () => {
+    const g = knit("raglan", sizes[2]);
+    const raglans = g.markers.filter((m) => !m.atStart);
+    expect(raglans).toHaveLength(4);
+    for (const marker of raglans) {
+      marker.on.forEach(({ before }, k) => {
+        expect(g.stitch[before - 1]).toBe(Stitch.Knit);
+        expect(g.stitch[before]).toBe(Stitch.Knit);
+        if (k > 0) {
+          const below = marker.on[k - 1].before;
+          expect(g.into[before - 1]).toBe(below - 1);
+          expect(g.into[before]).toBe(below);
+        }
+      });
+    }
+  });
+
+  it.each(constructions)("marks the start of every round of a %s jumper, from the neck's join down the middle of the back", (construction) => {
+    const g = knit(construction, sizes[2]);
+    const start = g.markers.find((m) => m.name === "the start of the round")!;
+    const pieces = [Piece.Neck, Piece.Yoke, Piece.Body, Piece.Hem] as number[];
+    expect(start.on.map((at) => at.round)).toEqual(g.rounds.flatMap((r, k) => (pieces.includes(r.piece) ? [k] : [])));
+    for (const { round, before } of start.on) {
+      expect(before).toBe(g.rounds[round].start);
+      expect(Math.abs(g.position[3 * before])).toBeLessThan(2);
+      expect(g.position[3 * before + 2]).toBeLessThan(0);
+    }
+    expect(g.markers.filter((m) => !m.atStart)).toHaveLength(construction === "raglan" ? 4 : 0);
+  });
 });

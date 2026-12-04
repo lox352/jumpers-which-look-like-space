@@ -23,7 +23,7 @@ const stitchesIn = (text: string): number => {
     const times = part.match(/^(M1L|M1R|k2tog|ssk) (\d+) times$/);
     if (times) return n + Number(times[2]);
     if (/^(M1L|M1R|k2tog|ssk)$/.test(part)) return n + 1;
-    if (part.startsWith("slip")) return n;
+    if (part.startsWith("slip") || part === "pm" || part === "sm") return n;
     const run = part.match(/^(?:k|p|cast on |pick up and knit )(\d+)$/);
     if (!run) throw new Error(`cannot read "${part}"`);
     return n + Number(run[1]);
