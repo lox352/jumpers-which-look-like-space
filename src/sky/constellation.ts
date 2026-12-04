@@ -64,3 +64,18 @@ export const constellationsAt = (x: number, y: number, z: number) => {
   const [ra, dec] = raDec(x, y, z);
   return regions.filter((r) => inside(r, ra, dec)).map((r) => r.id);
 };
+
+/** Every constellation's name, in a fixed order: what constellationIndexAt counts in. */
+export const constellationNames = regions.map((r) => r.name);
+
+/**
+ * The constellation a direction is in, as an index into constellationNames,
+ * or -1. Given the one the last direction was in, it looks there first: along
+ * a round of stitches, the next is nearly always in the same one.
+ */
+export const constellationIndexAt = (x: number, y: number, z: number, hint = -1): number => {
+  const [ra, dec] = raDec(x, y, z);
+  if (hint >= 0 && inside(regions[hint], ra, dec)) return hint;
+  for (let k = 0; k < regions.length; k++) if (k !== hint && inside(regions[k], ra, dec)) return k;
+  return -1;
+};

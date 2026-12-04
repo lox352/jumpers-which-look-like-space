@@ -1,0 +1,30 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`every jumper's stitches > are as they were: a started jumper's chart is written down by stitch 1`] = `
+{
+  "fitted-106": "81268-14lp31r",
+  "fitted-106-24x32": "70608-wdkarb",
+  "fitted-116": "90864-1ovodqv",
+  "fitted-126": "101088-8cbjwt",
+  "fitted-136": "110808-1ug0a9",
+  "fitted-86": "63776-apm5eq",
+  "fitted-86-36x44": "112788-e966mh",
+  "fitted-96": "72528-1shlerq",
+  "raglan-106": "79868-g3qxgv",
+  "raglan-106-24x32": "69376-1zsd8u",
+  "raglan-116": "89452-13ub809",
+  "raglan-126": "99632-3vl38f",
+  "raglan-136": "109500-11ae4dt",
+  "raglan-86": "62516-s5vytw",
+  "raglan-86-36x44": "110592-1hlg5q5",
+  "raglan-96": "71020-1guop9f",
+  "round-106": "79008-1iddw0j",
+  "round-106-24x32": "68648-l843i0",
+  "round-116": "88528-epi9b0",
+  "round-126": "98300-a5yp6s",
+  "round-136": "108052-ibvnu2",
+  "round-86": "61936-1ltt0xs",
+  "round-86-36x44": "109692-1ckkay9",
+  "round-96": "70236-19q6hhp",
+}
+`;

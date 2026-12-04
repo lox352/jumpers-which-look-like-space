@@ -1,0 +1,15 @@
+{
+  "name": "Jumpers which look like space",
+  "short_name": "Jumpers",
+  "description": "Design a jumper with the night sky knitted into it, and knit it a stitch at a time.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#efece6",
+  "theme_color": "#efece6",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

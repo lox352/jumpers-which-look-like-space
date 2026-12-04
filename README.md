@@ -134,13 +134,38 @@ To be served at <https://jumpers.whichlooklike.space>.
   Laid over Sweat Shop's chart are the jumper's own beads, its embroidery
   from star to star, and the test sphere's colours. You can download the
   whole chart as a PNG.
-- **Knitting along:** start knitting, or tap any stitch and knit up to
-  it. On a phone, knitting takes the whole screen, as in Sweat Shop: the
-  chart above, the panel below. The panel says where you are and what to do next. It gives how many
+- **Your jumpers:** starting a jumper (the designer's step 6, or the
+  chart) names it and writes its knitting down: the yarn of every stitch,
+  every bead and its star, the embroidery's lines, and the constellation
+  each stitch looks out at (`src/jumpers/pack.ts`). From then on it is
+  knitted from its own pages, away from the designer: Knit, Pattern, and
+  On the body, where what is knitted is in colour and the rest pale.
+  Nothing changed in the designer, and nothing the site later changes
+  about how the sky is laid on, moves a stitch of it. Only what moves no
+  stitch can change there: its yarns' colours as shown, and whether its
+  constellations are embroidered, and in what. Anything else is "Make a
+  copy to change", which opens the designer on it as a new jumper. The
+  stitches themselves are made again from the yoke, size and tension, and
+  checked against a fingerprint kept with the jumper; a test pins every
+  yoke and size's fingerprint, so a change to how stitches are made can't
+  slip by.
+- **Opening:** with nothing after the # in the address, the site opens
+  on the knitting if one jumper is on the needles, on Your jumpers if
+  there are others, and in the designer if there are none.
+- **Keeping them safe:** jumpers are kept in the browser, which is asked
+  to keep the site's storage. Each jumper's link holds all of it, chart
+  and progress, and opening it anywhere offers to keep it there. On an
+  iPhone or iPad in Safari, the site suggests adding it to the Home
+  Screen (it has a manifest and icons), where Safari doesn't clear it.
+  Knitting followed before jumpers were kept as jumpers is taken in once,
+  as a jumper of its own, if the design last worked on is the one it was
+  for.
+- **Knitting along:** a jumper opens on its knitting, or tap any stitch
+  and knit up to it. On a phone, knitting takes the whole screen, as in
+  Sweat Shop: the chart above, the panel below. The panel says where you are and what to do next. It gives how many
   stitches of that colour come before a change, each bead and how to place
   it, and the steps that are not stitches: casting on, putting a sleeve on
-  hold, picking up. The chart follows you and veils what is done. Progress
-  is kept in the browser, one place for each yoke, size and tension.
+  hold, picking up. The chart follows you and veils what is done.
 - **Pattern:** the rest, ready to print. It has the sizes, materials (yarn,
   needles, beads by size and tone, thread) and tension. It explains how to
   read the chart and gives every round of the shaping in words, checked

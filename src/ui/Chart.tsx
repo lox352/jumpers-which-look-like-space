@@ -37,21 +37,17 @@ interface Props {
   thread: string;
   /** In place of the yarns, a colour for each stitch: the test sphere. */
   colours?: string[];
-  /** Where this jumper's knitting is kept: one place for each yoke and size. */
-  progressKey: string;
+  /** How many stitches are knitted: given with onProgress, for a jumper being knitted. */
+  progress?: number;
+  onProgress?: (progress: number) => void;
+  /** Whether to open on the knitting, a step at a time. */
+  startOpen?: boolean;
+  /** Not yet a jumper being knitted: what starting it does. */
+  onStart?: () => void;
 }
 
 /** A bead's radius on the chart, as a share of a cell, by its size: the brightest stars the biggest. */
 const BEAD_SHARE = [0.42, 0.34, 0.26];
-
-const readProgress = (key: string) => {
-  try {
-    const v = Number(window.localStorage.getItem(key));
-    return Number.isFinite(v) && v > 0 ? v : 0;
-  } catch {
-    return 0;
-  }
-};
 
 /**
  * The embroidery as lines between the middles of stitches on the chart: each
@@ -100,20 +96,19 @@ const embroideryPairs = (stretches: Stretch[], layout: ChartLayout): ChartOverla
 };
 
 export function Chart(props: Props) {
-  const { garment: g, yarn, beads, embroidery, night, milky, thread, progressKey, colours, constellationOf } = props;
-  const [knitting, setKnitting] = useState(false);
+  const { garment: g, yarn, beads, embroidery, night, milky, thread, colours, constellationOf, onProgress, onStart } = props;
+  const knittable = !!onProgress;
+  const [knitting, setKnitting] = useState(() => knittable && !!props.startOpen);
   // Knitting, the chart and its steps are all there is: on a phone they fill the screen, and the page under them stays put.
   useEffect(() => {
     if (!knitting) return;
     document.documentElement.classList.add("knitting-open");
     return () => document.documentElement.classList.remove("knitting-open");
   }, [knitting]);
-  const [next, setNext] = useState(() => readProgress(progressKey));
+  const next = props.progress ?? 0;
+  const latest = useRef(next);
+  latest.current = next;
   const history = useRef<number[]>([]);
-  useEffect(() => { setNext(readProgress(progressKey)); history.current = []; }, [progressKey]);
-  useEffect(() => {
-    try { window.localStorage.setItem(progressKey, String(next)); } catch { /* storage refused: it lasts the visit */ }
-  }, [next, progressKey]);
 
   // The knitting as Sweat Shop reads it, laid out once for the jumper; a new sky changes only its yarns.
   const base = useMemo(() => knittingOf(g), [g]);
@@ -142,16 +137,18 @@ export function Chart(props: Props) {
   // ---- the knitting
   const steps = useMemo(() => (next < g.count ? stepsFrom(g, yarn, beadAt, next, 7) : []), [g, yarn, beadAt, next]);
   const go = useCallback((to: number) => {
-    setNext((was) => {
-      history.current.push(was);
-      if (history.current.length > 500) history.current.shift();
-      return Math.max(0, Math.min(g.count, to));
-    });
-  }, [g.count]);
+    if (!onProgress) return;
+    history.current.push(latest.current);
+    if (history.current.length > 500) history.current.shift();
+    latest.current = Math.max(0, Math.min(g.count, to));
+    onProgress(latest.current);
+  }, [g.count, onProgress]);
   const undo = useCallback(() => {
+    if (!onProgress) return;
     const back = history.current.pop();
-    setNext((was) => (back !== undefined ? back : Math.max(0, was - 1)));
-  }, []);
+    latest.current = back !== undefined ? back : Math.max(0, latest.current - 1);
+    onProgress(latest.current);
+  }, [onProgress]);
   const done = useCallback(() => { if (steps[0]) go(steps[0].stitch + steps[0].count); }, [steps, go]);
   const roundDone = useCallback(() => {
     if (next >= g.count) return;
@@ -169,7 +166,7 @@ export function Chart(props: Props) {
     return () => window.removeEventListener("keydown", key);
   }, [knitting, done, undo]);
   // Sweat Shop's progress is the last stitch worked, counted from its stitch 0, which is no stitch: the number of ours knitted.
-  const jump = useCallback((progress: number) => { go(progress); setKnitting(true); }, [go]);
+  const jump = useCallback((progress: number) => { if (!knittable) return; go(progress); setKnitting(true); }, [go, knittable]);
 
   const pickerNote = useCallback((id: number) => {
     const s = fromSweatShop(id);
@@ -230,7 +227,7 @@ export function Chart(props: Props) {
           progress={next}
           follow={knitting}
           followAt={0.3}
-          onJump={jump}
+          onJump={knittable ? jump : undefined}
           labels={base.labels}
           names={base.names}
           pieces={SWEATSHOP_PIECES}
@@ -243,7 +240,15 @@ export function Chart(props: Props) {
       </div>
 
       <div className="knitting">
-        {!knitting ? (
+        {!knittable ? (
+          <div className="knitting-closed">
+            <div>
+              <strong>Knit along</strong>
+              <span className="quiet"> Start knitting it, and the chart follows you round a stitch at a time.</span>
+            </div>
+            {onStart && <button className="button" onClick={onStart}>Start knitting</button>}
+          </div>
+        ) : !knitting ? (
           <div className="knitting-closed">
             <div>
               <strong>{next > 0 ? (next >= g.count ? "Knitted" : `${Math.round((next / g.count) * 100)}% knitted`) : "Knit along"}</strong>

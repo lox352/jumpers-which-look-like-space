@@ -156,9 +156,11 @@ export const fromAddress = (text: string): Partial<Design> => {
 
 const STORE = "jumpers.design";
 
-export const initialDesign = (): Design => {
-  const hash = window.location.hash.slice(1);
-  if (hash) return { ...defaultDesign, ...fromAddress(hash) };
+/** A design from its address. */
+export const designAt = (address: string): Design => ({ ...defaultDesign, ...fromAddress(address) });
+
+/** The design last worked on in this browser, or the default. */
+export const storedDesign = (): Design => {
   try {
     const saved = window.localStorage.getItem(STORE);
     if (saved) return { ...defaultDesign, ...fromAddress(saved) };
