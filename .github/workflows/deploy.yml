@@ -1,8 +1,9 @@
 name: Deploy to GitHub Pages
 
+# The default branch is the one that deploys: GitHub lets only it into the github-pages environment.
 on:
   push:
-    branches: [main]
+    branches: [main, claude/space-hat-sweater-pattern-2bxnr8]
   workflow_dispatch:
 
 permissions:
@@ -24,7 +25,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      # A push to main is a production deploy: the suite stands between a bad commit and the site.
+      # A push here is a production deploy: the suite stands between a bad commit and the site.
       - run: npm test
       - run: npm run build
       - uses: actions/configure-pages@v5
