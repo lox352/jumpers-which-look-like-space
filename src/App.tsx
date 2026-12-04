@@ -7,6 +7,8 @@ import { outermost, prepare, radial } from "./sky/projection";
 import { Matrix, Vector, axisAngle, multiply, mirrorOf, orthonormalise, presets, transpose } from "./sky/rotation";
 import { Design, initialDesign, keep } from "./state";
 import { Chart } from "./ui/Chart";
+import { Pattern } from "./ui/Pattern";
+import { embroider, threadMetres } from "./sky/embroidery";
 import { SkyGlobe } from "./ui/SkyGlobe";
 import { DragMode, Stage } from "./ui/Stage";
 import { frames } from "./ui/knitting";
@@ -34,7 +36,7 @@ export function App() {
     return () => window.clearTimeout(t);
   }, [design]);
 
-  const [view, setView] = useState<"body" | "chart">("body");
+  const [view, setView] = useState<"body" | "chart" | "pattern">("body");
   const [drag, setDrag] = useState<DragMode>("sky");
   const [showBody, setShowBody] = useState(true);
 
@@ -111,6 +113,12 @@ export function App() {
     [garment, projection, design.rotation, design.mirrored, design.magnitudeLimit, design.milkyWay, design.outline],
   );
 
+  const embroidery = useMemo(
+    () => (design.embroidery && garment && positions && projection ? embroider(garment, positions, projection.beads, design.rotation, design.mirrored) : undefined),
+    [design.embroidery, garment, positions, projection, design.rotation, design.mirrored],
+  );
+  const noLines = useMemo(() => [] as number[][], []);
+
   // Turning the sky: drags gathered and applied once a frame.
   const turning = useRef<Turning>([]);
   const frame = useRef(0);
@@ -163,12 +171,13 @@ export function App() {
         <div className="segmented" role="group" aria-label="View">
           <button aria-pressed={view === "body"} onClick={() => setView("body")}>On the body</button>
           <button aria-pressed={view === "chart"} onClick={() => setView("chart")}>Chart</button>
+          <button aria-pressed={view === "pattern"} onClick={() => setView("pattern")}>Pattern</button>
         </div>
         <button className="share" onClick={share}>{copied ? "Link copied" : "Copy link"}</button>
       </header>
 
       <main className="workspace">
-        <section className="viewport" aria-label={view === "body" ? "The jumper on a body" : "The chart"}>
+        <section className={`viewport view-${view}`} aria-label={view === "body" ? "The jumper on a body" : view === "chart" ? "The chart" : "The pattern"}>
           {view === "body" && garment && positions && stitchFrames && sky && (
             <>
               <Stage
@@ -177,6 +186,8 @@ export function App() {
                 frames={stitchFrames}
                 yarn={sky.yarn}
                 beads={sky.beads}
+                embroidery={embroidery?.paths ?? noLines}
+                thread={design.thread}
                 night={design.night}
                 milky={design.milky}
                 mannequin={isSettled ? mannequin : undefined}
@@ -210,7 +221,32 @@ export function App() {
               )}
             </>
           )}
-          {view === "chart" && garment && sky && <Chart garment={garment} yarn={sky.yarn} beads={sky.beads} night={design.night} milky={design.milky} />}
+          {view === "chart" && garment && sky && (
+            <Chart
+              garment={garment}
+              yarn={sky.yarn}
+              beads={sky.beads}
+              embroidery={embroidery?.paths ?? noLines}
+              night={design.night}
+              milky={design.milky}
+              thread={design.thread}
+              progressKey={`jumpers.knitting.${key}`}
+            />
+          )}
+          {view === "pattern" && garment && sky && floatReport && yarnMetres && (
+            <Pattern
+              garment={garment}
+              beads={sky.beads}
+              yarnMetres={yarnMetres}
+              floats={floatReport}
+              embroidery={embroidery}
+              rotation={design.rotation}
+              night={design.night}
+              milky={design.milky}
+              thread={design.thread}
+              onChart={() => setView("chart")}
+            />
+          )}
           {!garment && <p className="loading">Casting on…</p>}
         </section>
 
@@ -328,6 +364,19 @@ export function App() {
                 </tfoot>
               </table>
             )}
+            <label className="check embroider">
+              <input type="checkbox" checked={design.embroidery} onChange={(e) => update({ embroidery: e.target.checked })} />
+              Embroider the constellations
+              <span className="check-note">Their figures in chain stitch over the knitting, from bead to bead, once it is done.</span>
+            </label>
+            {design.embroidery && (
+              <div className="yarns">
+                <label className="yarn">
+                  <input type="color" value={design.thread} onChange={(e) => update({ thread: e.target.value })} />
+                  <span>Thread<small>{embroidery ? `about ${threadMetres(embroidery)}m, ${embroidery.figures} figures` : ""}</small></span>
+                </label>
+              </div>
+            )}
             {sky && (
               <p className="note">
                 {sky.lost > 0 && `${sky.lost} star${sky.lost === 1 ? "" : "s"} fall into the neck, the hem or a cuff. `}
@@ -338,6 +387,10 @@ export function App() {
 
           <section className="block">
             <h2><span className="step">6</span>Knitting it</h2>
+            <p className="note first">
+              The <button className="link" onClick={() => setView("chart")}>chart</button> has every stitch, and follows you round as you knit;
+              the <button className="link" onClick={() => setView("pattern")}>pattern</button> has the rest, ready to print.
+            </p>
             {floatReport && garment && (
               <dl className="facts">
                 <div><dt>Stitches</dt><dd>{garment.count.toLocaleString()}</dd></div>

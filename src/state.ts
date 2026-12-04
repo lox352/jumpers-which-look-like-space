@@ -20,6 +20,9 @@ export interface Design {
   outline: number;
   night: string;
   milky: string;
+  /** Whether the constellations' figures are embroidered over the knitting, and in what. */
+  embroidery: boolean;
+  thread: string;
 }
 
 export const defaultDesign: Design = {
@@ -33,6 +36,8 @@ export const defaultDesign: Design = {
   outline: 1,
   night: "#1c2140",
   milky: "#4b1f6e",
+  embroidery: false,
+  thread: "#c9d3ea",
 };
 
 const colour = (text: string | null) => (text && /^[0-9a-f]{6}$/i.test(text) ? `#${text.toLowerCase()}` : undefined);
@@ -53,6 +58,10 @@ export const toAddress = (d: Design) => {
   p.set("edge", String(d.outline));
   p.set("night", d.night.slice(1));
   p.set("milky", d.milky.slice(1));
+  if (d.embroidery) {
+    p.set("lines", "1");
+    p.set("thread", d.thread.slice(1));
+  }
   return p.toString();
 };
 
@@ -78,6 +87,9 @@ export const fromAddress = (text: string): Partial<Design> => {
   if (night) out.night = night;
   const milky = colour(p.get("milky"));
   if (milky) out.milky = milky;
+  if (p.get("lines") === "1") out.embroidery = true;
+  const thread = colour(p.get("thread"));
+  if (thread) out.thread = thread;
   return out;
 };
 

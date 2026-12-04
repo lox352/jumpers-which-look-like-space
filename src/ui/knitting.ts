@@ -87,6 +87,8 @@ export interface Knitting {
   /** Recolours every stitch: yarn 0 or 1 for each. */
   colour: (yarn: Uint8Array, night: string, milky: string) => void;
   beads: (beads: Bead[]) => void;
+  /** The constellations in chain stitch over the knitting: each path a run of stitches. */
+  embroidery: (paths: number[][], thread: string) => void;
   dispose: () => void;
 }
 
@@ -199,9 +201,67 @@ export const buildKnitting = (g: Garment, positions: Float32Array, f: Frames): K
     beadMesh.instanceColor!.needsUpdate = true;
   };
 
+  // Chain stitch: a link of thread every few millimetres along each line, lying on the knitting.
+  const linkGeometry = new THREE.SphereGeometry(1, 10, 6);
+  const linkMaterial = new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0.08 });
+  const MAX_LINKS = 30000;
+  const links = new THREE.InstancedMesh(linkGeometry, linkMaterial, MAX_LINKS);
+  links.count = 0;
+  group.add(links);
+  const LINK = 0.4;
+  const embroidery = (paths: number[][], thread: string) => {
+    linkMaterial.color.set(thread);
+    let count = 0;
+    const t = new THREE.Vector3(), nrm = new THREE.Vector3(), side = new THREE.Vector3(), p = new THREE.Vector3();
+    for (const path of paths) {
+      // The stitches' middles, lifted off the fabric, and smoothed twice so the line runs on rather than steps.
+      let pts = path.map((s) => [
+        positions[3 * s] + f.out[3 * s] * 0.2, positions[3 * s + 1] + f.out[3 * s + 1] * 0.2, positions[3 * s + 2] + f.out[3 * s + 2] * 0.2,
+        f.out[3 * s], f.out[3 * s + 1], f.out[3 * s + 2],
+      ]);
+      for (let pass = 0; pass < 2 && pts.length > 2; pass++) {
+        const next = [pts[0]];
+        for (let k = 0; k + 1 < pts.length; k++) {
+          const [a, b] = [pts[k], pts[k + 1]];
+          next.push(a.map((v, j) => 0.75 * v + 0.25 * b[j]), a.map((v, j) => 0.25 * v + 0.75 * b[j]));
+        }
+        next.push(pts[pts.length - 1]);
+        pts = next;
+      }
+      // Along it, a link at a time.
+      let at = LINK / 2;
+      for (let k = 0; k + 1 < pts.length && count < MAX_LINKS; k++) {
+        const [a, b] = [pts[k], pts[k + 1]];
+        const length = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+        if (length < 1e-6) continue;
+        while (at < length && count < MAX_LINKS) {
+          const u = at / length;
+          p.set(a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u);
+          t.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize();
+          nrm.set(a[3] + (b[3] - a[3]) * u, a[4] + (b[4] - a[4]) * u, a[5] + (b[5] - a[5]) * u);
+          nrm.addScaledVector(t, -nrm.dot(t)).normalize();
+          side.crossVectors(nrm, t);
+          const [l, w, h] = [LINK * 0.62, 0.11, 0.07];
+          m.set(
+            t.x * l, side.x * w, nrm.x * h, p.x,
+            t.y * l, side.y * w, nrm.y * h, p.y,
+            t.z * l, side.z * w, nrm.z * h, p.z,
+            0, 0, 0, 1,
+          );
+          links.setMatrixAt(count++, m);
+          at += LINK;
+        }
+        at -= length;
+      }
+    }
+    links.count = count;
+    links.instanceMatrix.needsUpdate = true;
+  };
+
   const dispose = () => {
     back.dispose(); backMaterial.dispose(); vGeometry.dispose(); vMaterial.dispose(); beadGeometry.dispose(); beadMaterial.dispose();
-    stitches.dispose(); beadMesh.dispose();
+    linkGeometry.dispose(); linkMaterial.dispose();
+    stitches.dispose(); beadMesh.dispose(); links.dispose();
   };
-  return { group, colour, beads, dispose };
+  return { group, colour, beads, embroidery, dispose };
 };

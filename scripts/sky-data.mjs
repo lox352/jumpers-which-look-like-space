@@ -3,6 +3,7 @@
 //   node scripts/sky-data.mjs <path to its src/assets>
 // src/data/stars.json: [ra°, dec°, magnitude, B-V], to magnitude 5.5, brightest first.
 // src/data/milky-way.json: the five nested Milky Way outlines, as rings of [ra°, dec°].
+// src/data/constellations.json: each constellation's stick figure, [id, lines of [ra°, dec°]].
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -28,4 +29,10 @@ const levels = JSON.parse(readFileSync(join(from, "mw_simplified.json"), "utf8")
     return polygons.map((rings) => rings.map((ring) => ring.map(([lon, lat]) => [round(lon, 2), round(lat, 2)])));
   });
 writeFileSync("src/data/milky-way.json", JSON.stringify(levels));
-console.log(`${stars.length} stars, ${levels.length} Milky Way levels`);
+const figures = JSON.parse(readFileSync(join(from, "constellations.lines.json"), "utf8"))
+  .features.map((f) => [
+    f.id,
+    f.geometry.coordinates.map((line) => line.map(([ra, dec]) => [round(((ra % 360) + 360) % 360, 3), round(dec, 3)])),
+  ]);
+writeFileSync("src/data/constellations.json", JSON.stringify(figures));
+console.log(`${stars.length} stars, ${levels.length} Milky Way levels, ${figures.length} constellations`);

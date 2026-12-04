@@ -27,8 +27,29 @@ To be served at <https://jumpers.whichlooklike.space>.
   The bead's size follows the star's brightness (4mm round, 6/0 or 8/0 seed)
   and its tone follows the star's colour (blue-white, white, pale gold or
   copper).
-- **Chart:** the yoke as a disc, with the body and sleeves opened out. One
-  square is a stitch and a dot is a bead. You can download it as a PNG.
+- **Embroidery:** optionally, the constellations' stick figures in chain
+  stitch over the knitting, from bead to bead. Each line follows its great
+  circle across the sky, landing on whichever stitch shows each step. It
+  stops where the sky leaves the knitting, at the neck, a hem, a cuff or
+  under an arm, and starts again where it comes back.
+- **Chart:** Sweat Shop's chart, brought over. The whole jumper is on one
+  chart: the yoke, with the body and both sleeves side by side above it.
+  Each piece also has a chart of its own. Every stitch stands over the
+  stitch it was knitted into, so a column of the chart is a column of the
+  knitting. It is read from the foot up and from right to left. Cells carry
+  their yarn, a symbol for each purl, make-one, decrease, cast-on and
+  pick-up, the beads, and the embroidery. You can download each chart as a
+  PNG.
+- **Knitting along:** start knitting, or pick any stitch and knit from
+  there. The panel says where you are and what to do next. It gives how many
+  stitches of that colour come before a change, each bead and how to place
+  it, and the steps that are not stitches: casting on, putting a sleeve on
+  hold, picking up. The chart follows you and veils what is done. Progress
+  is kept in the browser, one place for each yoke and size.
+- **Pattern:** the rest, ready to print. It has the sizes, materials (yarn,
+  needles, beads by size and tone, thread) and tension. It explains how to
+  read the chart and gives every round of the shaping in words, checked
+  against the knitting by tests. It ends with the embroidery and finishing.
 - **Counts:** beads by size and tone, yarn in metres, two-colour rounds and
   floats longer than seven stitches.
 

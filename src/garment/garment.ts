@@ -47,6 +47,23 @@ export const Kind = {
   PickUp: 5,
 } as const;
 
+/**
+ * What a knitter does to make each stitch: the chart's symbols, and the
+ * written pattern's words. A make-one is picked up from the strand between
+ * two stitches and is worked into nothing; a decrease is worked into two.
+ */
+export const Stitch = {
+  Knit: 0,
+  Purl: 1,
+  M1L: 2,
+  M1R: 3,
+  K2tog: 4,
+  SSK: 5,
+  CastOn: 6,
+  PickUp: 7,
+} as const;
+export type StitchCode = (typeof Stitch)[keyof typeof Stitch];
+
 export interface Round {
   piece: PieceId;
   /** Within its piece, from the top: the order it is knitted in. */
@@ -85,6 +102,17 @@ export interface Garment {
    * picked-up stitches are then worked into.
    */
   below: Int32Array;
+  /**
+   * What each stitch was knitted into, exactly as the pattern is worked: -1
+   * for a make-one and a cast-on stitch, and for a decrease the first of its
+   * two, with the second in intoSecond. `below` is the nearest stitch of
+   * the round before instead, a make-one's included, so that the fabric has
+   * no holes for the physics and the drawing.
+   */
+  into: Int32Array;
+  intoSecond: Int32Array;
+  /** What each stitch is: see Stitch. */
+  stitch: Uint8Array;
   /** Where each stitch sits worn, in cm; three numbers a stitch. */
   position: Float32Array;
   /** Outward from the fabric. */
@@ -107,7 +135,8 @@ interface YokeRound {
   length: number;
   /** Where each stitch is round the yoke, 0 to 1 from the middle of the back. */
   t: number[];
-  increases: Set<number>;
+  /** The stitches of the round that are make-ones, and which way each leans. */
+  increases: Map<number, "L" | "R">;
 }
 
 const evenly = (count: number, among: number): number[] =>
@@ -122,11 +151,11 @@ const spread = (count: number, rounds: number, from = 0): Set<number> => {
 const uniformRound = (length: number, increases: number): YokeRound => ({
   length,
   t: Array.from({ length }, (_, i) => (i + 0.5) / length),
-  increases: new Set(evenly(increases, length)),
+  increases: new Map(evenly(increases, length).map((i) => [i, "L" as const])),
 });
 
 /** A yoke round in segments, each over its share of the lower edge. */
-const segmentedRound = (segments: Segments, finalShares: number[], increases: Set<number>): YokeRound => {
+const segmentedRound = (segments: Segments, finalShares: number[], increases: Map<number, "L" | "R">): YokeRound => {
   const t: number[] = [];
   let start = 0;
   segments.forEach((count, k) => {
@@ -155,14 +184,14 @@ const raglanRounds = (from: Segments, to: Segments, rounds: number, finalShares:
     const sleeve = sleeveRounds.has(r);
     if (body) { now[0] += 1; now[2] += 2; now[4] += 1; }
     if (sleeve) { now[1] += 2; now[3] += 2; }
-    const increases = new Set<number>();
+    const increases = new Map<number, "L" | "R">();
     let start = 0;
     now.forEach((count, k) => {
       const grew = (k === 1 || k === 3) ? sleeve : body;
       if (grew) {
-        // Beside each line: a back half grows at its line, the rest at both ends.
-        if (k !== 4) increases.add(start + count - 1);
-        if (k !== 0) increases.add(start);
+        // Beside each line, leaning away from it: a back half grows at its line, the rest at both ends.
+        if (k !== 4) increases.set(start + count - 1, "R");
+        if (k !== 0) increases.set(start, "L");
       }
       start += count;
     });
@@ -353,8 +382,10 @@ export const knit = (construction: Construction, size: Size, gauge: Gauge = defa
       place((u, v) => neckAt(u, v, 0.96), (i + 0.5) / neck, lift, 1 / neck, -rowCm, [0, neckFront, 0]));
   }
   // Yoke.
+  const leansRight = new Set<number>();
   yoke.forEach((round, r) => {
     const f = (r + 0.5) / yokeDepth;
+    round.increases.forEach((lean, i) => { if (lean === "R") leansRight.add(id + i); });
     addRound(Piece.Yoke, r, round.t.map((_, i) => (round.increases.has(i) ? Kind.Increase : Kind.Knit)), false, (i) =>
       place(yokeAt, round.t[i], f, 1 / round.length, 1 / yokeDepth, [0, yokeAt(round.t[i], f)[1], 0]), round.t);
   });
@@ -448,12 +479,47 @@ export const knit = (construction: Construction, size: Size, gauge: Gauge = defa
     },
   );
 
+  // ---- exactly what each was knitted into, and how
+  const into = below.slice();
+  const intoSecond = new Int32Array(id).fill(-1);
+  /** Along the round, each stitch into the next of the round before: a make-one into none, a decrease into two. */
+  const inOrder = (round: Round, before: Round) => {
+    let j = 0;
+    for (let i = 0; i < round.length; i++) {
+      const s = round.start + i;
+      if (kinds[s] === Kind.Increase) { into[s] = -1; continue; }
+      into[s] = before.start + j++;
+      if (kinds[s] === Kind.Decrease) intoSecond[s] = before.start + j++;
+    }
+    if (j !== before.length) throw new Error("a round does not use up the round before it");
+  };
+  yokeList.forEach((round, r) => inOrder(round, r === 0 ? neckList.at(-1)! : yokeList[r - 1]));
+  for (const piece of [Piece.SleeveRight, Piece.SleeveLeft] as const) {
+    const list = roundsOf(piece);
+    list.slice(1).forEach((round, r) => inOrder(round, list[r]));
+  }
+  const stitch = new Uint8Array(id);
+  for (let s = 0; s < id; s++) {
+    const i = s - rounds[roundOf[s]].start;
+    switch (kinds[s]) {
+      case Kind.Rib: stitch[s] = i % 2 ? Stitch.Purl : Stitch.Knit; break;
+      case Kind.Increase: stitch[s] = leansRight.has(s) ? Stitch.M1R : Stitch.M1L; break;
+      case Kind.Decrease: stitch[s] = i === 1 ? Stitch.K2tog : Stitch.SSK; break;
+      case Kind.CastOn: stitch[s] = Stitch.CastOn; break;
+      case Kind.PickUp: stitch[s] = Stitch.PickUp; break;
+      default: stitch[s] = Stitch.Knit;
+    }
+  }
+
   return {
     construction,
     size,
     gauge,
     count: id,
     below,
+    into,
+    intoSecond,
+    stitch,
     rounds,
     counts,
     piece: Uint8Array.from(pieces),

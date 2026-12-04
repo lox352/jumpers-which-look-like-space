@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Kind, Piece, constructions, knit } from "./garment";
+import { Kind, Piece, Stitch, constructions, knit } from "./garment";
 import { sizes } from "./sizes";
 
 describe.each(constructions)("a %s yoke", (construction) => {
@@ -76,4 +76,34 @@ it.each(constructions)("works every stitch of a %s jumper into one a round above
   // The neck's cast-on and the two underarm cast-ons.
   expect(none).toBe(g.counts.neck + 2 * g.counts.underarm);
   expect(far / g.count).toBeLessThan(0.01);
+});
+
+it.each(constructions)("knits a %s jumper's every stitch into exactly the stitches it uses up", (construction) => {
+  for (const size of sizes) {
+    const g = knit(construction, size);
+    const used = new Uint8Array(g.count);
+    let wrong = 0;
+    for (let s = 0; s < g.count; s++) {
+      for (const j of [g.into[s], g.intoSecond[s]]) {
+        if (j < 0) continue;
+        if (g.round[j] !== g.round[s] - 1 && g.piece[s] !== Piece.SleeveRight && g.piece[s] !== Piece.SleeveLeft) wrong++;
+        used[j]++;
+      }
+    }
+    // Every stitch is worked into once, but the last round of the hem and the cuffs, which are bound off,
+    // and the underarm's cast-on, which the body knits on from and the sleeve picks up out of.
+    const ends = new Set(
+      [Piece.Hem, Piece.CuffRight, Piece.CuffLeft].map((piece) => g.rounds.filter((r) => r.piece === piece).at(-1)!),
+    );
+    for (const round of g.rounds) {
+      for (let i = 0; i < round.length; i++) if (used[round.start + i] !== (ends.has(round) ? 0 : g.stitch[round.start + i] === Stitch.CastOn ? 2 : 1)) wrong++;
+    }
+    expect(wrong).toBe(0);
+    const codes = (code: number) => g.stitch.reduce((n, c) => n + (c === code ? 1 : 0), 0);
+    expect(codes(Stitch.M1L) + codes(Stitch.M1R)).toBe(g.counts.yoke - g.counts.neck);
+    expect(codes(Stitch.K2tog)).toBe(g.counts.sleeve - g.counts.wrist);
+    expect(codes(Stitch.SSK)).toBe(g.counts.sleeve - g.counts.wrist);
+    expect(codes(Stitch.CastOn)).toBe(2 * g.counts.underarm);
+    expect(codes(Stitch.PickUp)).toBe(2 * g.counts.underarm);
+  }
 });

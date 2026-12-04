@@ -20,6 +20,9 @@ interface Props {
   frames: Frames;
   yarn: Uint8Array;
   beads: Bead[];
+  /** The constellations' lines, as runs of stitches; none if they are not embroidered. */
+  embroidery: number[][];
+  thread: string;
   night: string;
   milky: string;
   mannequin?: Mannequin;
@@ -170,9 +173,10 @@ export function Stage(props: Props) {
     const knitting = buildKnitting(props.garment, props.positions, props.frames);
     w.knitting = knitting;
     w.scene.add(knitting.group);
-    const { yarn, night, milky, beads } = latest.current;
+    const { yarn, night, milky, beads, embroidery, thread } = latest.current;
     knitting.colour(yarn, night, milky);
     knitting.beads(beads);
+    knitting.embroidery(embroidery, thread);
     w.render();
   }, [props.garment, props.positions, props.frames]);
 
@@ -187,6 +191,12 @@ export function Stage(props: Props) {
     w.knitting?.beads(props.beads);
     w.render();
   }, [props.beads]);
+
+  useEffect(() => {
+    const w = world.current!;
+    w.knitting?.embroidery(props.embroidery, props.thread);
+    w.render();
+  }, [props.embroidery, props.thread]);
 
   // The body under it.
   useEffect(() => {
