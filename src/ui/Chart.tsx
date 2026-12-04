@@ -102,6 +102,12 @@ const embroideryPairs = (stretches: Stretch[], layout: ChartLayout): ChartOverla
 export function Chart(props: Props) {
   const { garment: g, yarn, beads, embroidery, night, milky, thread, progressKey, colours, constellationOf } = props;
   const [knitting, setKnitting] = useState(false);
+  // Knitting, the chart and its steps are all there is: on a phone they fill the screen, and the page under them stays put.
+  useEffect(() => {
+    if (!knitting) return;
+    document.documentElement.classList.add("knitting-open");
+    return () => document.documentElement.classList.remove("knitting-open");
+  }, [knitting]);
   const [next, setNext] = useState(() => readProgress(progressKey));
   const history = useRef<number[]>([]);
   useEffect(() => { setNext(readProgress(progressKey)); history.current = []; }, [progressKey]);
@@ -271,7 +277,19 @@ export function Chart(props: Props) {
 
 interface Where { piece: string; round: number; of: number; stitch: number; stitches: number }
 
-function Swatch({ hex, children }: { hex: string; children?: React.ReactNode }) {
+/**
+ * A step as a chip in its yarn: how many, or, for a stitch with a bead, the
+ * bead itself on the yarn, in its tone and at its size, as the chart shows it.
+ */
+function Swatch({ hex, bead, children }: { hex: string; bead?: Bead; children?: React.ReactNode }) {
+  if (bead) {
+    const tone = BEAD_TONES[bead.tone];
+    return (
+      <span className="run run-bead" style={{ background: hex }} role="img" aria-label={`1 stitch with a ${tone.name.toLowerCase()} bead`}>
+        <span style={{ background: tone.colour, width: `${2 * (BEAD_SHARE[bead.size] ?? 0.3) * 100}%` }} />
+      </span>
+    );
+  }
   return <span className="run" style={{ background: hex, color: inkOn(hex) }}>{children}</span>;
 }
 
@@ -323,7 +341,7 @@ function KnitPanel(p: {
           </p>
           {before.map((n) => <p key={n} className="knit-note">{n}</p>)}
           <div className="knit-step">
-            <Swatch hex={p.yarnHex(step.yarn)}>{step.count}</Swatch>
+            <Swatch hex={p.yarnHex(step.yarn)} bead={step.bead}>{step.count}</Swatch>
             <div>
               <strong className="knit-what">{stepWords(step, p.yarnName)}</strong>
               {step.bead && (
@@ -337,8 +355,8 @@ function KnitPanel(p: {
           </div>
           <div className="knit-coming" aria-label="Coming next">
             {steps.slice(1).map((s) => (
-              <span key={s.stitch} title={stepWords(s, p.yarnName)} className={s.bead ? "beaded" : ""}>
-                <Swatch hex={p.yarnHex(s.yarn)}>{s.code === Stitch.Knit || s.code === Stitch.Purl || s.rib ? s.count : STITCH_WORDS[s.code].short.split(" ")[0]}</Swatch>
+              <span key={s.stitch} title={stepWords(s, p.yarnName)}>
+                <Swatch hex={p.yarnHex(s.yarn)} bead={s.bead}>{s.code === Stitch.Knit || s.code === Stitch.Purl || s.rib ? s.count : STITCH_WORDS[s.code].short.split(" ")[0]}</Swatch>
               </span>
             ))}
           </div>
