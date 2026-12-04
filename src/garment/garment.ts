@@ -1,0 +1,471 @@
+import { Gauge, Size, defaultGauge } from "./sizes";
+import { Vec, add, cross, dot, lerp, normalise, scale, sub } from "./vector";
+
+/*
+ * A jumper knitted from the top down, stitch by stitch.
+ *
+ * Cast on at the neck, a rib, then the yoke grows to the underarms. There it
+ * divides: the body is the front and back with stitches cast on under each
+ * arm, and each sleeve is its held stitches with as many picked up from that
+ * cast-on. The three yokes differ only in where the yoke's increases go:
+ *
+ * - round: a few increase rounds spread evenly all the way round;
+ * - raglan: two increases either side of four lines, from the neck down;
+ * - fitted: round above, then raglan lines for the last part of the yoke,
+ *   so the yoke sits closer over the shoulders.
+ *
+ * Each stitch is also placed in space, worn: y up, the front facing +z, the
+ * wearer's left at +x, the underarms at y = 0, and the arms held out and
+ * down. That pose is what the sky is projected from. It is drawn, not
+ * settled: a blocked jumper on a stand.
+ *
+ * Every round begins at the middle of the back and runs to the wearer's
+ * right first, so the first sleeve the dividing round reaches is the right.
+ */
+
+export type Construction = "round" | "fitted" | "raglan";
+export const constructions: Construction[] = ["round", "fitted", "raglan"];
+
+export const Piece = {
+  Neck: 0,
+  Yoke: 1,
+  Body: 2,
+  Hem: 3,
+  SleeveRight: 4,
+  CuffRight: 5,
+  SleeveLeft: 6,
+  CuffLeft: 7,
+} as const;
+export type PieceId = (typeof Piece)[keyof typeof Piece];
+
+export const Kind = {
+  Knit: 0,
+  Rib: 1,
+  Increase: 2,
+  Decrease: 3,
+  CastOn: 4,
+  PickUp: 5,
+} as const;
+
+export interface Round {
+  piece: PieceId;
+  /** Within its piece, from the top: the order it is knitted in. */
+  index: number;
+  /** The first stitch's id. A round's stitches have consecutive ids. */
+  start: number;
+  length: number;
+  rib: boolean;
+}
+
+export interface Counts {
+  neck: number;
+  yoke: number;
+  body: number;
+  back: number;
+  sleeveTop: number;
+  underarm: number;
+  sleeve: number;
+  wrist: number;
+}
+
+export interface Garment {
+  construction: Construction;
+  size: Size;
+  gauge: Gauge;
+  count: number;
+  rounds: Round[];
+  counts: Counts;
+  piece: Uint8Array;
+  kind: Uint8Array;
+  /** Each stitch's round, as an index into rounds. */
+  round: Uint32Array;
+  /**
+   * The stitch each was worked into, in the round before it: -1 for the
+   * cast-on, and for the stitches cast on under the arms, which the sleeves'
+   * picked-up stitches are then worked into.
+   */
+  below: Int32Array;
+  /** Where each stitch sits worn, in cm; three numbers a stitch. */
+  position: Float32Array;
+  /** Outward from the fabric. */
+  normal: Float32Array;
+  /** Along the round, the way it is knitted. */
+  along: Float32Array;
+  stitchCm: number;
+  rowCm: number;
+  /** The middle of the chest, where a radial projection looks out from. */
+  centre: Vec;
+}
+
+const multiple = (stitches: number, of: number, least = of) =>
+  Math.max(least, Math.round(stitches / of) * of);
+
+/** The yoke's lower edge is split, from the start of the round, into these. */
+type Segments = [backRight: number, sleeveRight: number, front: number, sleeveLeft: number, backLeft: number];
+
+interface YokeRound {
+  length: number;
+  /** Where each stitch is round the yoke, 0 to 1 from the middle of the back. */
+  t: number[];
+  increases: Set<number>;
+}
+
+const evenly = (count: number, among: number): number[] =>
+  Array.from({ length: count }, (_, j) => Math.floor(((j + 0.5) * among) / count));
+
+/** Rounds spread evenly through a span, as many as asked and no two the same. */
+const spread = (count: number, rounds: number, from = 0): Set<number> => {
+  if (count > rounds) throw new Error(`${count} shaping rounds do not fit in ${rounds}`);
+  return new Set(evenly(count, rounds).map((r) => r + from));
+};
+
+const uniformRound = (length: number, increases: number): YokeRound => ({
+  length,
+  t: Array.from({ length }, (_, i) => (i + 0.5) / length),
+  increases: new Set(evenly(increases, length)),
+});
+
+/** A yoke round in segments, each over its share of the lower edge. */
+const segmentedRound = (segments: Segments, finalShares: number[], increases: Set<number>): YokeRound => {
+  const t: number[] = [];
+  let start = 0;
+  segments.forEach((count, k) => {
+    for (let i = 0; i < count; i++) t.push(start + ((i + 0.5) / count) * finalShares[k]);
+    start += finalShares[k];
+  });
+  return { length: t.length, t, increases };
+};
+
+/**
+ * The raglan's lines: from these segments to the final ones, the body's
+ * increases spread over the rounds given, and the sleeves' too.
+ */
+const raglanRounds = (from: Segments, to: Segments, rounds: number, finalShares: number[]): YokeRound[] => {
+  const bodyIncreases = (to[2] - from[2]) / 2;
+  const sleeveIncreases = (to[1] - from[1]) / 2;
+  if (!Number.isInteger(bodyIncreases) || !Number.isInteger(sleeveIncreases) || to[0] - from[0] !== bodyIncreases) {
+    throw new Error("raglan segments do not grow by two a line");
+  }
+  const bodyRounds = spread(bodyIncreases, rounds);
+  const sleeveRounds = spread(sleeveIncreases, rounds);
+  const result: YokeRound[] = [];
+  const now = [...from] as Segments;
+  for (let r = 0; r < rounds; r++) {
+    const body = bodyRounds.has(r);
+    const sleeve = sleeveRounds.has(r);
+    if (body) { now[0] += 1; now[2] += 2; now[4] += 1; }
+    if (sleeve) { now[1] += 2; now[3] += 2; }
+    const increases = new Set<number>();
+    let start = 0;
+    now.forEach((count, k) => {
+      const grew = (k === 1 || k === 3) ? sleeve : body;
+      if (grew) {
+        // Beside each line: a back half grows at its line, the rest at both ends.
+        if (k !== 4) increases.add(start + count - 1);
+        if (k !== 0) increases.add(start);
+      }
+      start += count;
+    });
+    result.push(segmentedRound([...now] as Segments, finalShares, increases));
+  }
+  return result;
+};
+
+/** A total shared out between the segments in the final yoke's proportions, keeping each line's parity. */
+const proportional = (total: number, finalSegments: Segments): Segments => {
+  const final = finalSegments.reduce((a, b) => a + b, 0);
+  const sleeve = multiple((total * finalSegments[1]) / final, 2);
+  const front = (total - 2 * sleeve) / 2;
+  return [front / 2, sleeve, front, sleeve, front / 2];
+};
+
+const yokeRounds = (construction: Construction, neck: number, final: Segments, rounds: number): YokeRound[] => {
+  const yoke = final.reduce((a, b) => a + b, 0);
+  const shares = final.map((count) => count / yoke);
+  if (construction === "raglan") {
+    const sleeve = multiple(neck * 0.06, 2);
+    const front = (neck - 2 * sleeve) / 2;
+    return raglanRounds([front / 2, sleeve, front, sleeve, front / 2], final, rounds, shares);
+  }
+  // Round, and the top of the fitted: increase rounds spread down the yoke, each growing the yoke by the same factor.
+  const roundPart = construction === "round" ? rounds : Math.round(rounds * 0.55);
+  const reach = construction === "round" ? yoke : multiple(neck + 0.55 * (yoke - neck), 4);
+  const steps = construction === "round" ? 5 : 3;
+  const at = (construction === "round" ? [0.1, 0.28, 0.46, 0.64, 0.82] : [0.15, 0.45, 0.75]).map((f) =>
+    Math.floor(f * roundPart),
+  );
+  const result: YokeRound[] = [];
+  let length = neck;
+  for (let r = 0; r < roundPart; r++) {
+    const step = at.indexOf(r);
+    const next = step < 0 ? length : step === steps - 1 ? reach : multiple(neck * (reach / neck) ** ((step + 1) / steps), 4);
+    result.push(uniformRound(next, next - length));
+    length = next;
+  }
+  if (construction === "fitted") {
+    result.push(...raglanRounds(proportional(reach, final), final, rounds - roundPart, shares));
+  }
+  return result;
+};
+
+export interface KnitOptions {
+  /**
+   * Where the left wrist hangs, [x, y] in cm (the right is its mirror): the
+   * sleeves are aimed at it, so that a jumper drawn for a body lies along its
+   * arms. Without it, the arms hang eighteen degrees out from the sides.
+   */
+  wrist?: [number, number];
+}
+
+export const knit = (construction: Construction, size: Size, gauge: Gauge = defaultGauge, options: KnitOptions = {}): Garment => {
+  const across = (cm: number) => (cm * gauge.stitches) / 10;
+  const down = (cm: number) => Math.max(1, Math.round((cm * gauge.rows) / 10));
+  const stitchCm = 10 / gauge.stitches;
+  const rowCm = 10 / gauge.rows;
+
+  const body = multiple(across(size.chestCm), 4);
+  const underarm = multiple(across(size.underarmCm), 2, 4);
+  const sleeve = multiple(across(size.upperArmCm), 2);
+  const wrist = multiple(across(size.wristCm), 2);
+  const neck = multiple(across(size.neckCm), 4);
+  const back = body / 2 - underarm;
+  const sleeveTop = sleeve - underarm;
+  const final: Segments = [back / 2, sleeveTop, back, sleeveTop, back / 2];
+  const yokeCount = 2 * back + 2 * sleeveTop;
+  const counts: Counts = { neck, yoke: yokeCount, body, back, sleeveTop, underarm, sleeve, wrist };
+
+  const neckRounds = down(size.neckRibCm);
+  const yokeDepth = down(size.yokeDepthCm - size.neckRibCm);
+  const bodyRounds = down(size.bodyLengthCm - size.hemRibCm);
+  const hemRounds = down(size.hemRibCm);
+  const sleeveRounds = down(size.sleeveLengthCm - size.cuffRibCm);
+  const cuffRounds = down(size.cuffRibCm);
+  const yoke = yokeRounds(construction, neck, final, yokeDepth);
+  if (yoke.at(-1)!.length !== yokeCount) throw new Error("the yoke does not reach its count");
+
+  // ---- the pose
+  const TAU = Math.PI * 2;
+  const r0 = (size.chestCm / TAU);
+  const ax = r0 * 1.08, az = r0 * 0.92; // an ellipse that keeps the chest's girth
+  const bodyAt = (psi: number, y: number, k = 1): Vec => [-ax * k * Math.sin(psi), y, -az * k * Math.cos(psi)];
+  const neckRadius = size.neckCm / TAU;
+  const drop = 0.035 * size.chestCm;
+  const neckFront = yokeDepth * rowCm * 0.92;
+  const neckAt = (t: number, lift = 0, k = 1): Vec => [
+    -neckRadius * k * Math.sin(TAU * t),
+    neckFront + drop * (1 + Math.cos(TAU * t)) / 2 + lift,
+    -neckRadius * k * Math.cos(TAU * t),
+  ];
+  /*
+   * The arms hang at the sides, as a jumper is worn, a little way out from
+   * the body. Each sleeve leaves an upright armhole level and bends down to
+   * the arm, round a curve a little wider than the arm, then runs straight.
+   */
+  const armRadius = (size.upperArmCm / TAU);
+  const bend = armRadius * 0.6;
+  let armDown = (72 * Math.PI) / 180; // from level: eighteen degrees out from hanging straight down
+  if (options.wrist) {
+    const [wx, wy] = options.wrist;
+    for (let k = 0; k < 20; k++) {
+      const ex = ax + bend * Math.sin(armDown), ey = armRadius - bend * (1 - Math.cos(armDown));
+      armDown = Math.atan2(ey - wy, wx - ex);
+    }
+  }
+  const bendLength = bend * armDown;
+  const arms = ([-1, 1] as const).map((side) => {
+    const out: Vec = [side, 0, 0];
+    const down0: Vec = [0, -1, 0];
+    const second: Vec = [0, 0, side]; // the right arm's rounds go to the back first, the left's to the front
+    const armpit: Vec = [side * ax, 0, 0];
+    const origin = sub(armpit, scale(down0, armRadius));
+    const angleAt = (s: number) => Math.min(Math.max(s, 0) / bend, armDown);
+    const centreAt = (s: number): Vec => {
+      const theta = angleAt(s);
+      const arc = add(origin, add(scale(out, bend * Math.sin(theta)), scale(down0, bend * (1 - Math.cos(theta)))));
+      if (s <= bendLength) return arc;
+      const along = add(scale(out, Math.cos(armDown)), scale(down0, Math.sin(armDown)));
+      return add(arc, scale(along, s - bendLength));
+    };
+    const ringAt = (chi: number, s: number, radius: number): Vec => {
+      const theta = angleAt(s);
+      const under = add(scale(out, -Math.sin(theta)), scale(down0, Math.cos(theta)));
+      return add(centreAt(s), add(scale(under, radius * Math.cos(chi)), scale(second, radius * Math.sin(chi))));
+    };
+    return { ringAt, centreAt };
+  });
+  const [rightArm, leftArm] = arms;
+  // Where the yoke's last round lies, as a function of how far round it a stitch is.
+  const shares = final.map((count) => count / yokeCount);
+  const starts = shares.map((_, k) => shares.slice(0, k).reduce((a, b) => a + b, 0));
+  const ua = (underarm / 2 / body) * TAU; // half an underarm cast-on, as an angle round the body
+  const chi0 = (Math.PI * underarm) / sleeve;
+  const lowerEdge = (t: number): Vec => {
+    let k = 0;
+    while (k < 4 && starts[k + 1] <= t) k++;
+    const u = Math.min(1, Math.max(0, (t - starts[k]) / shares[k]));
+    const backHalf = (back / 2 / body) * TAU;
+    switch (k) {
+      case 0: return bodyAt(u * backHalf, 0);
+      case 1: return rightArm.ringAt(chi0 + u * (TAU - 2 * chi0), 0, armRadius);
+      case 2: return bodyAt(backHalf + 2 * ua + u * (back / body) * TAU, 0);
+      case 3: return leftArm.ringAt(chi0 + u * (TAU - 2 * chi0), 0, armRadius);
+      default: return bodyAt(TAU - backHalf + u * backHalf, 0);
+    }
+  };
+  const bulge = 0.12 * neckRadius;
+  const yokeAt = (t: number, f: number): Vec => {
+    const p = lerp(neckAt(t), lowerEdge(t), f);
+    const out = normalise([p[0], 0, p[2]]);
+    return add(p, scale(out, bulge * Math.sin(Math.PI * f)));
+  };
+
+  // ---- the stitches
+  const rounds: Round[] = [];
+  const pieces: number[] = [], kinds: number[] = [], roundOf: number[] = [], fractions: number[] = [];
+  const positions: number[] = [], normals: number[] = [], alongs: number[] = [];
+  let id = 0;
+
+  /** Places a stitch by its surface, and finds its frame by stepping along the round and down. */
+  const place = (surface: (u: number, v: number) => Vec, u: number, v: number, du: number, dv: number, inside: Vec) => {
+    const p = surface(u, v);
+    const a = normalise(sub(surface(u + du * 0.5, v), surface(u - du * 0.5, v)));
+    const d = sub(surface(u, v + dv * 0.5), surface(u, v - dv * 0.5));
+    let n = normalise(cross(a, d));
+    if (dot(n, sub(p, inside)) < 0) n = scale(n, -1);
+    positions.push(...p); normals.push(...n); alongs.push(...a);
+  };
+
+  const addRound = (piece: PieceId, index: number, kindsOfRound: number[], rib: boolean, at: (i: number) => void, ts?: number[]) => {
+    rounds.push({ piece, index, start: id, length: kindsOfRound.length, rib });
+    kindsOfRound.forEach((kind, i) => {
+      pieces.push(piece); kinds.push(kind); roundOf.push(rounds.length - 1);
+      fractions.push(ts ? ts[i] : (i + 0.5) / kindsOfRound.length);
+      at(i);
+      id++;
+    });
+  };
+  const fill = (n: number, kind: number) => new Array<number>(n).fill(kind);
+
+  // Neck rib: a collar standing up from the yoke.
+  for (let r = 0; r < neckRounds; r++) {
+    const lift = (neckRounds - r - 0.5) * rowCm;
+    addRound(Piece.Neck, r, fill(neck, Kind.Rib), true, (i) =>
+      place((u, v) => neckAt(u, v, 0.96), (i + 0.5) / neck, lift, 1 / neck, -rowCm, [0, neckFront, 0]));
+  }
+  // Yoke.
+  yoke.forEach((round, r) => {
+    const f = (r + 0.5) / yokeDepth;
+    addRound(Piece.Yoke, r, round.t.map((_, i) => (round.increases.has(i) ? Kind.Increase : Kind.Knit)), false, (i) =>
+      place(yokeAt, round.t[i], f, 1 / round.length, 1 / yokeDepth, [0, yokeAt(round.t[i], f)[1], 0]), round.t);
+  });
+  // Body: the back's right half, an underarm cast on, the front, the other cast-on, the back's left half.
+  const dividing = [
+    ...fill(back / 2, Kind.Knit), ...fill(underarm, Kind.CastOn), ...fill(back, Kind.Knit),
+    ...fill(underarm, Kind.CastOn), ...fill(back / 2, Kind.Knit),
+  ];
+  const bodySurface = (u: number, v: number) => bodyAt(u * TAU, v);
+  for (let r = 0; r < bodyRounds; r++) {
+    const y = -(r + 0.5) * rowCm;
+    addRound(Piece.Body, r, r === 0 ? dividing : fill(body, Kind.Knit), false, (i) =>
+      place(bodySurface, (i + 0.5) / body, y, 1 / body, -rowCm, [0, y, 0]));
+  }
+  for (let r = 0; r < hemRounds; r++) {
+    const y = -(bodyRounds + r + 0.5) * rowCm;
+    addRound(Piece.Hem, r, fill(body, Kind.Rib), true, (i) =>
+      place((u, v) => bodyAt(u * TAU, v, 0.95), (i + 0.5) / body, y, 1 / body, -rowCm, [0, y, 0]));
+  }
+  // Sleeves: picked up under the arm, the held stitches, decreases in pairs at the underarm down to the wrist.
+  const decreaseRounds = spread((sleeve - wrist) / 2, Math.floor(sleeveRounds * 0.8), Math.floor(sleeveRounds * 0.12));
+  ([[Piece.SleeveRight, Piece.CuffRight, rightArm], [Piece.SleeveLeft, Piece.CuffLeft, leftArm]] as const).forEach(
+    ([sleevePiece, cuffPiece, arm]) => {
+      let count = sleeve;
+      const radiusOf = (n: number) => (n * stitchCm) / TAU;
+      for (let r = 0; r < sleeveRounds; r++) {
+        const decreasing = decreaseRounds.has(r);
+        if (decreasing) count -= 2;
+        const kindsOfRound = r === 0
+          ? [...fill(underarm / 2, Kind.PickUp), ...fill(sleeveTop, Kind.Knit), ...fill(underarm / 2, Kind.PickUp)]
+          : fill(count, Kind.Knit);
+        if (decreasing) { kindsOfRound[1] = Kind.Decrease; kindsOfRound[count - 2] = Kind.Decrease; }
+        const distance = (r + 0.5) * rowCm;
+        const radius = radiusOf(count);
+        addRound(sleevePiece, r, kindsOfRound, false, (i) =>
+          place((u, v) => arm.ringAt(u * TAU, v, radius), (i + 0.5) / count, distance, 1 / count, rowCm, arm.centreAt(distance)));
+      }
+      for (let r = 0; r < cuffRounds; r++) {
+        const distance = (sleeveRounds + r + 0.5) * rowCm;
+        const radius = radiusOf(wrist) * 0.95;
+        addRound(cuffPiece, r, fill(wrist, Kind.Rib), true, (i) =>
+          place((u, v) => arm.ringAt(u * TAU, v, radius), (i + 0.5) / wrist, distance, 1 / wrist, rowCm, arm.centreAt(distance)));
+      }
+    },
+  );
+
+  // ---- what each stitch was worked into
+  const below = new Int32Array(id).fill(-1);
+  const roundsOf = (piece: PieceId) => rounds.filter((round) => round.piece === piece);
+  /** Each stitch of a round into the stitch of the round before nearest it round the piece. */
+  const byFraction = (round: Round, before: Round) => {
+    for (let i = 0; i < round.length; i++) {
+      const t = fractions[round.start + i];
+      let lo = 0, hi = before.length - 1;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (fractions[before.start + mid] < t) lo = mid + 1; else hi = mid;
+      }
+      const j = lo > 0 && Math.abs(fractions[before.start + lo - 1] - t) < Math.abs(fractions[before.start + lo] - t) ? lo - 1 : lo;
+      below[round.start + i] = before.start + j;
+    }
+  };
+  const chain = (list: Round[], first?: Round) => list.forEach((round, r) => {
+    const before = r === 0 ? first : list[r - 1];
+    if (before) byFraction(round, before);
+  });
+  const neckList = roundsOf(Piece.Neck), yokeList = roundsOf(Piece.Yoke), bodyList = roundsOf(Piece.Body);
+  chain(neckList);
+  chain(yokeList, neckList.at(-1));
+  const lastYoke = yokeList.at(-1)!;
+  const [b2, S, B, U] = [back / 2, sleeveTop, back, underarm];
+  const first = bodyList[0];
+  for (let i = 0; i < b2; i++) below[first.start + i] = lastYoke.start + i;
+  for (let i = 0; i < B; i++) below[first.start + b2 + U + i] = lastYoke.start + b2 + S + i;
+  for (let i = 0; i < b2; i++) below[first.start + b2 + 2 * U + B + i] = lastYoke.start + b2 + 2 * S + B + i;
+  bodyList.slice(1).forEach((round, r) => byFraction(round, bodyList[r]));
+  chain(roundsOf(Piece.Hem), bodyList.at(-1));
+  ([[Piece.SleeveRight, Piece.CuffRight, first.start + b2, lastYoke.start + b2],
+    [Piece.SleeveLeft, Piece.CuffLeft, first.start + b2 + U + B, lastYoke.start + b2 + S + B]] as const).forEach(
+    ([sleevePiece, cuffPiece, castOn, held]) => {
+      const list = roundsOf(sleevePiece);
+      const top = list[0];
+      // Picked up from the underarm cast-on, from its middle out each way; the held stitches as they were.
+      for (let k = 0; k < U / 2; k++) {
+        below[top.start + k] = castOn + U / 2 - 1 - k;
+        below[top.start + U / 2 + S + k] = castOn + U - 1 - k;
+      }
+      for (let j = 0; j < S; j++) below[top.start + U / 2 + j] = held + j;
+      list.slice(1).forEach((round, r) => byFraction(round, list[r]));
+      chain(roundsOf(cuffPiece), list.at(-1));
+    },
+  );
+
+  return {
+    construction,
+    size,
+    gauge,
+    count: id,
+    below,
+    rounds,
+    counts,
+    piece: Uint8Array.from(pieces),
+    kind: Uint8Array.from(kinds),
+    round: Uint32Array.from(roundOf),
+    position: Float32Array.from(positions),
+    normal: Float32Array.from(normals),
+    along: Float32Array.from(alongs),
+    stitchCm,
+    rowCm,
+    centre: [0, 0.25 * yokeDepth * rowCm, 0],
+  };
+};
+
+export const isRib = (garment: Garment, stitch: number) => garment.kind[stitch] === Kind.Rib;

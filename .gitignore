@@ -1,0 +1,7 @@
+node_modules
+dist
+*.local
+.DS_Store
+# Made by scripts/bodies.py, and large: only what the site and the settle need from them is kept.
+bodies/*.bin
+__pycache__

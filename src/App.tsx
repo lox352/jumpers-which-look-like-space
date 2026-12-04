@@ -1,0 +1,377 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Mannequin, ShapeEntry, loadMannequin, loadShape, loadShapeIndex } from "./assets";
+import { Construction, knit } from "./garment/garment";
+import { sizeById, sizes } from "./garment/sizes";
+import { BEAD_SIZES, BEAD_TONES, HALFTONE, chartSky, floats, metres } from "./sky/chart";
+import { outermost, prepare, radial } from "./sky/projection";
+import { Matrix, Vector, axisAngle, multiply, mirrorOf, orthonormalise, presets, transpose } from "./sky/rotation";
+import { Design, initialDesign, keep } from "./state";
+import { Chart } from "./ui/Chart";
+import { SkyGlobe } from "./ui/SkyGlobe";
+import { DragMode, Stage } from "./ui/Stage";
+import { frames } from "./ui/knitting";
+import type { EvenReply, EvenRequest } from "./sky/even.worker";
+
+const YOKES: { id: Construction; name: string; note: string }[] = [
+  { id: "round", name: "Round", note: "Increases spread round the whole yoke in a few rounds: the sky runs on unbroken over the shoulders." },
+  { id: "fitted", name: "Fitted", note: "Round for the first half of the yoke, then four lines of increases shape the shoulders closer." },
+  { id: "raglan", name: "Raglan", note: "Four lines of increases from the neck to the underarms, sleeves and body growing apart." },
+];
+
+const PROJECTIONS = [
+  { id: "radial" as const, name: "From the chest", note: "Each stitch shows the sky in its direction from the middle of the chest, as if the wearer stood in it. The side of the body under each arm takes the Milky Way but leaves its stars to the sleeve." },
+  { id: "even" as const, name: "Evenly spread", note: "The jumper blown up to a sphere: every patch of sky lands somewhere, and equal areas of knitting hold equal areas of sky." },
+];
+
+/** Drags not yet applied to the sky. */
+type Turning = { axis: Vector; angle: number }[];
+
+export function App() {
+  const [design, setDesign] = useState<Design>(initialDesign);
+  const update = useCallback((patch: Partial<Design>) => setDesign((d) => ({ ...d, ...patch })), []);
+  useEffect(() => {
+    const t = window.setTimeout(() => keep(design), 250);
+    return () => window.clearTimeout(t);
+  }, [design]);
+
+  const [view, setView] = useState<"body" | "chart">("body");
+  const [drag, setDrag] = useState<DragMode>("sky");
+  const [showBody, setShowBody] = useState(true);
+
+  // The knitting, and where it lies on a body.
+  const [shapeIndex, setShapeIndex] = useState<Record<string, ShapeEntry>>();
+  useEffect(() => { loadShapeIndex().then(setShapeIndex); }, []);
+  const key = `${design.construction}-${design.size}`;
+  const entry = shapeIndex?.[key];
+  const garment = useMemo(
+    () => (shapeIndex ? knit(design.construction, sizeById(design.size), undefined, { wrist: entry?.wrist }) : undefined),
+    [shapeIndex, design.construction, design.size, entry],
+  );
+  const [settled, setSettled] = useState<{ key: string; positions: Float32Array } | undefined>();
+  useEffect(() => {
+    if (!garment) return;
+    let live = true;
+    loadShape(key, garment.count).then((positions) => { if (live) setSettled(positions ? { key, positions } : undefined); });
+    return () => { live = false; };
+  }, [garment, key]);
+  const positions = garment && settled?.key === key && settled.positions.length === garment.count * 3 ? settled.positions : garment?.position;
+  const isSettled = !!garment && positions !== garment.position;
+
+  const [mannequin, setMannequin] = useState<Mannequin>();
+  useEffect(() => {
+    let live = true;
+    loadMannequin(design.size).then((m) => { if (live) setMannequin(m); });
+    return () => { live = false; };
+  }, [design.size]);
+
+  const stitchFrames = useMemo(() => (garment && positions ? frames(garment, positions) : undefined), [garment, positions]);
+
+  // Which way each stitch looks.
+  const radialDirections = useMemo(() => (garment && positions ? radial(garment, positions) : undefined), [garment, positions]);
+  const [evenDirections, setEvenDirections] = useState<{ for: Float32Array; directions: Float32Array }>();
+  const [evenProgress, setEvenProgress] = useState<number>();
+  const worker = useRef<Worker>();
+  const requestId = useRef(0);
+  useEffect(() => {
+    if (design.projection !== "even" || !garment || !positions) return;
+    if (evenDirections?.for === positions) return;
+    worker.current ??= new Worker(new URL("./sky/even.worker.ts", import.meta.url), { type: "module" });
+    const id = ++requestId.current;
+    setEvenProgress(0);
+    const w = worker.current;
+    const listen = (e: MessageEvent<EvenReply>) => {
+      if (e.data.id !== requestId.current) return;
+      if ("progress" in e.data) setEvenProgress(e.data.progress);
+      else {
+        setEvenDirections({ for: positions, directions: e.data.directions });
+        setEvenProgress(undefined);
+      }
+    };
+    w.addEventListener("message", listen);
+    const request: EvenRequest = { id, construction: design.construction, size: design.size, wrist: entry?.wrist, positions: positions.slice() };
+    w.postMessage(request, [request.positions.buffer]);
+    return () => w.removeEventListener("message", listen);
+  }, [design.projection, garment, positions, design.construction, design.size, entry, evenDirections]);
+  useEffect(() => () => worker.current?.terminate(), []);
+
+  const projection = useMemo(() => {
+    if (!garment || !positions || !radialDirections) return undefined;
+    if (design.projection === "even" && evenDirections?.for === positions) return prepare(evenDirections.directions);
+    return prepare(radialDirections, outermost(garment, positions, radialDirections));
+  }, [garment, positions, radialDirections, design.projection, evenDirections]);
+  const evenPending = design.projection === "even" && evenProgress !== undefined;
+
+  const sky = useMemo(
+    () =>
+      garment && projection
+        ? chartSky(garment, projection.directions, projection.beads, {
+          rotation: design.rotation, mirrored: design.mirrored, magnitudeLimit: design.magnitudeLimit, milkyWay: design.milkyWay, outline: design.outline,
+        })
+        : undefined,
+    [garment, projection, design.rotation, design.mirrored, design.magnitudeLimit, design.milkyWay, design.outline],
+  );
+
+  // Turning the sky: drags gathered and applied once a frame.
+  const turning = useRef<Turning>([]);
+  const frame = useRef(0);
+  const turn = useCallback((axis: Vector, angle: number) => {
+    turning.current.push({ axis, angle });
+    if (frame.current) return;
+    frame.current = requestAnimationFrame(() => {
+      frame.current = 0;
+      const turns = turning.current;
+      turning.current = [];
+      setDesign((d) => {
+        const mirror = mirrorOf(d.mirrored);
+        let rotation: Matrix = d.rotation;
+        for (const { axis: a, angle: t } of turns) {
+          // Content at v moves to Rv: the sky now at v is what was at R^-1 v.
+          rotation = multiply(multiply(multiply(rotation, mirror), transpose(axisAngle(a, t))), mirror);
+        }
+        return { ...d, rotation: orthonormalise(rotation) };
+      });
+    });
+  }, []);
+
+  const tally = useMemo(() => {
+    const counts = BEAD_SIZES.map(() => BEAD_TONES.map(() => 0));
+    for (const b of sky?.beads ?? []) counts[b.size][b.tone]++;
+    return counts;
+  }, [sky]);
+  const floatReport = useMemo(() => (garment && sky ? floats(garment, sky.yarn) : undefined), [garment, sky]);
+  const yarnMetres = useMemo(() => (garment && sky ? metres(garment, sky.yarn) : undefined), [garment, sky]);
+  const activePreset = presets.find((p) => p.matrix.every((v, k) => Math.abs(v - design.rotation[k]) < 1e-3));
+
+  const [copied, setCopied] = useState(false);
+  const share = () => {
+    keep(design);
+    navigator.clipboard?.writeText(window.location.href).then(() => {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
+    });
+  };
+
+  const size = sizeById(design.size);
+
+  return (
+    <div className="app">
+      <header className="masthead">
+        <h1>
+          <span className="mark" aria-hidden="true" />
+          Jumpers which look like space
+        </h1>
+        <div className="segmented" role="group" aria-label="View">
+          <button aria-pressed={view === "body"} onClick={() => setView("body")}>On the body</button>
+          <button aria-pressed={view === "chart"} onClick={() => setView("chart")}>Chart</button>
+        </div>
+        <button className="share" onClick={share}>{copied ? "Link copied" : "Copy link"}</button>
+      </header>
+
+      <main className="workspace">
+        <section className="viewport" aria-label={view === "body" ? "The jumper on a body" : "The chart"}>
+          {view === "body" && garment && positions && stitchFrames && sky && (
+            <>
+              <Stage
+                garment={garment}
+                positions={positions}
+                frames={stitchFrames}
+                yarn={sky.yarn}
+                beads={sky.beads}
+                night={design.night}
+                milky={design.milky}
+                mannequin={isSettled ? mannequin : undefined}
+                showBody={showBody}
+                drag={drag}
+                onTurn={turn}
+              />
+              <div className="overlay top-left">
+                <div className="segmented small" role="group" aria-label="Dragging turns">
+                  <span className="segmented-label">Drag turns</span>
+                  <button aria-pressed={drag === "sky"} onClick={() => setDrag("sky")}>the sky</button>
+                  <button aria-pressed={drag === "view"} onClick={() => setDrag("view")}>the view</button>
+                </div>
+              </div>
+              <div className="overlay top-right">
+                {isSettled && (
+                  <label className="check">
+                    <input type="checkbox" checked={showBody} onChange={(e) => setShowBody(e.target.checked)} />
+                    Body
+                  </label>
+                )}
+              </div>
+              <p className="overlay bottom-left hint">
+                {drag === "sky"
+                  ? "Drag across the jumper to turn the sky inside it. Right-drag, or two fingers, to look round."
+                  : "Drag to look round the jumper. Scroll or pinch to come closer."}
+                {!isSettled && " Drawn, not settled on a body: no shape has been settled for this one yet."}
+              </p>
+              {evenPending && (
+                <p className="overlay bottom-right working">Spreading the sky evenly… {Math.round((evenProgress ?? 0) * 100)}%</p>
+              )}
+            </>
+          )}
+          {view === "chart" && garment && sky && <Chart garment={garment} yarn={sky.yarn} beads={sky.beads} night={design.night} milky={design.milky} />}
+          {!garment && <p className="loading">Casting on…</p>}
+        </section>
+
+        <aside className="panel">
+          <section className="block">
+            <h2><span className="step">1</span>Yoke</h2>
+            <div className="choices">
+              {YOKES.map((y) => (
+                <button key={y.id} className="choice" aria-pressed={design.construction === y.id} onClick={() => update({ construction: y.id })}>
+                  <YokeIcon kind={y.id} />
+                  <span className="choice-name">{y.name}</span>
+                </button>
+              ))}
+            </div>
+            <p className="note">{YOKES.find((y) => y.id === design.construction)!.note}</p>
+          </section>
+
+          <section className="block">
+            <h2><span className="step">2</span>Size</h2>
+            <div className="chips" role="group" aria-label="Finished chest">
+              {sizes.map((s) => (
+                <button key={s.id} className="chip" aria-pressed={design.size === s.id} onClick={() => update({ size: s.id })}>{s.chestCm}</button>
+              ))}
+            </div>
+            <p className="note">
+              Finished chest in centimetres, worn with about 10cm of ease. Neck {size.neckCm}, upper arm {size.upperArmCm}, yoke {size.yokeDepthCm} deep,
+              body {size.bodyLengthCm} and sleeves {size.sleeveLengthCm} from the underarm.
+            </p>
+          </section>
+
+          <section className="block">
+            <h2><span className="step">3</span>Sky</h2>
+            <SkyGlobe rotation={design.rotation} mirrored={design.mirrored} night={design.night} milky={design.milky} onTurn={turn} />
+            <p className="note">Drag either disc, or the jumper itself, to turn the sky inside it.</p>
+            <ul className="presets">
+              {presets.map((p) => (
+                <li key={p.id}>
+                  <button className="preset" aria-pressed={activePreset?.id === p.id} onClick={() => update({ rotation: p.matrix })}>
+                    <span className="preset-name">{p.name}</span>
+                    <span className="preset-note">{p.note}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <label className="check">
+              <input type="checkbox" checked={design.mirrored} onChange={(e) => update({ mirrored: e.target.checked })} />
+              As seen from Earth
+              <span className="check-note">Constellations read as they do overhead, not reversed as on a celestial globe.</span>
+            </label>
+            <h3>Cast from</h3>
+            <div className="segmented wide" role="group" aria-label="Projection">
+              {PROJECTIONS.map((p) => (
+                <button key={p.id} aria-pressed={design.projection === p.id} onClick={() => update({ projection: p.id })}>{p.name}</button>
+              ))}
+            </div>
+            <p className="note">
+              {PROJECTIONS.find((p) => p.id === design.projection)!.note}
+              {design.projection === "radial" && projection && projection.covered > 0 &&
+                ` Here that is ${Math.round((projection.covered / garment!.count) * 100)}% of the stitches.`}
+            </p>
+          </section>
+
+          <section className="block">
+            <h2><span className="step">4</span>Milky Way</h2>
+            <div className="segmented wide" role="group" aria-label="Milky Way">
+              <button aria-pressed={design.milkyWay === "solid"} onClick={() => update({ milkyWay: "solid" })}>Solid band</button>
+              <button aria-pressed={design.milkyWay === "halftone"} onClick={() => update({ milkyWay: "halftone" })}>Halftone</button>
+            </div>
+            {design.milkyWay === "solid" ? (
+              <label className="range">
+                <span>Edge <output>{["", "widest", "wide", "middle", "narrow", "core"][design.outline]}</output></span>
+                <input type="range" min={1} max={5} step={1} value={design.outline} onChange={(e) => update({ outline: Number(e.target.value) })} />
+              </label>
+            ) : (
+              <p className="note">Five brightnesses dithered in the two yarns: {HALFTONE.slice(1).map((h) => `${Math.round(h * 100)}%`).join(", ")} Milky Way.</p>
+            )}
+            <div className="yarns">
+              <label className="yarn">
+                <input type="color" value={design.night} onChange={(e) => update({ night: e.target.value })} />
+                <span>Night<small>{yarnMetres ? `about ${yarnMetres[0]}m` : ""}</small></span>
+              </label>
+              <label className="yarn">
+                <input type="color" value={design.milky} onChange={(e) => update({ milky: e.target.value })} />
+                <span>Milky Way<small>{yarnMetres ? `about ${yarnMetres[1]}m` : ""}</small></span>
+              </label>
+            </div>
+          </section>
+
+          <section className="block">
+            <h2><span className="step">5</span>Stars</h2>
+            <label className="range">
+              <span>Brighter than magnitude <output>{design.magnitudeLimit.toFixed(1)}</output></span>
+              <input type="range" min={1} max={5.5} step={0.1} value={design.magnitudeLimit} onChange={(e) => update({ magnitudeLimit: Number(e.target.value) })} />
+            </label>
+            {sky && (
+              <table className="tally">
+                <thead>
+                  <tr>
+                    <th scope="col">Beads</th>
+                    {BEAD_TONES.map((t) => (
+                      <th scope="col" key={t.name} title={t.note}><span className="swatch" style={{ background: t.colour }} />{t.name}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {BEAD_SIZES.map((s, i) => (
+                    <tr key={s.name}>
+                      <th scope="row" title={s.note}>{s.name}</th>
+                      {tally[i].map((n, j) => <td key={j}>{n || "·"}</td>)}
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr><th scope="row">All</th><td colSpan={4}>{sky.beads.length} beads</td></tr>
+                </tfoot>
+              </table>
+            )}
+            {sky && (
+              <p className="note">
+                {sky.lost > 0 && `${sky.lost} star${sky.lost === 1 ? "" : "s"} fall into the neck or a cuff. `}
+                {sky.hidden > 0 && `${sky.hidden} share a stitch with a brighter one and are left out.`}
+              </p>
+            )}
+          </section>
+
+          <section className="block">
+            <h2><span className="step">6</span>Knitting it</h2>
+            {floatReport && garment && (
+              <dl className="facts">
+                <div><dt>Stitches</dt><dd>{garment.count.toLocaleString()}</dd></div>
+                <div><dt>Two-colour rounds</dt><dd>{floatReport.twoColourRounds} of {floatReport.fabricRounds}</dd></div>
+                <div><dt>Longest float</dt><dd>{floatReport.longest} stitches</dd></div>
+                <div><dt>Floats to catch</dt><dd>{floatReport.catches ? `${floatReport.catches}, in ${floatReport.roundsOver} rounds` : "none over 7"}</dd></div>
+                <div><dt>Tension</dt><dd>{garment.gauge.stitches} sts, {garment.gauge.rows} rounds to 10cm</dd></div>
+              </dl>
+            )}
+          </section>
+
+          <footer className="credits">
+            Stars and Milky Way from d3-celestial (Olaf Frohn, BSD-3). Bodies from Anny (NAVER Corp., Apache-2.0; MakeHuman assets, CC0).
+          </footer>
+        </aside>
+      </main>
+    </div>
+  );
+}
+
+function YokeIcon({ kind }: { kind: Construction }) {
+  // The yoke from above: the neck, and where its increases lie.
+  const lines = kind === "raglan" ? [45, 135, 225, 315] : kind === "fitted" ? [45, 135, 225, 315] : [];
+  const rings = kind === "round" ? [0.42, 0.56, 0.7, 0.84] : kind === "fitted" ? [0.42, 0.56] : [];
+  return (
+    <svg viewBox="-1 -1 2 2" className="yoke-icon" aria-hidden="true">
+      <circle r="0.95" className="yoke-outline" />
+      <circle r="0.28" className="yoke-neck" />
+      {rings.map((r) => <circle key={r} r={r} className="yoke-ring" />)}
+      {lines.map((a) => {
+        const t = (a * Math.PI) / 180;
+        const from = kind === "fitted" ? 0.62 : 0.3;
+        return <line key={a} x1={Math.cos(t) * from} y1={Math.sin(t) * from} x2={Math.cos(t) * 0.95} y2={Math.sin(t) * 0.95} className="yoke-line" />;
+      })}
+    </svg>
+  );
+}

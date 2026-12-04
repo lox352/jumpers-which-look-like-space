@@ -1,0 +1,146 @@
+{
+ "fitted-106": {
+  "stitches": 79736,
+  "inside": 0,
+  "wrist": [
+   27.83,
+   -38.65
+  ]
+ },
+ "fitted-116": {
+  "stitches": 89588,
+  "inside": 0.0027,
+  "wrist": [
+   28.93,
+   -39.79
+  ]
+ },
+ "fitted-126": {
+  "stitches": 99500,
+  "inside": 0.0029,
+  "wrist": [
+   31.66,
+   -39.79
+  ]
+ },
+ "fitted-136": {
+  "stitches": 109440,
+  "inside": 0.003,
+  "wrist": [
+   34.39,
+   -39.79
+  ]
+ },
+ "fitted-86": {
+  "stitches": 62460,
+  "inside": 0,
+  "wrist": [
+   25.69,
+   -36.01
+  ]
+ },
+ "fitted-96": {
+  "stitches": 70920,
+  "inside": 0,
+  "wrist": [
+   25.83,
+   -35.86
+  ]
+ },
+ "raglan-106": {
+  "stitches": 79868,
+  "inside": 0,
+  "wrist": [
+   27.83,
+   -38.65
+  ]
+ },
+ "raglan-116": {
+  "stitches": 89452,
+  "inside": 0.0027,
+  "wrist": [
+   28.93,
+   -39.79
+  ]
+ },
+ "raglan-126": {
+  "stitches": 99632,
+  "inside": 0.0028,
+  "wrist": [
+   31.66,
+   -39.79
+  ]
+ },
+ "raglan-136": {
+  "stitches": 109500,
+  "inside": 0.0029,
+  "wrist": [
+   34.39,
+   -39.79
+  ]
+ },
+ "raglan-86": {
+  "stitches": 62516,
+  "inside": 0,
+  "wrist": [
+   25.69,
+   -36.01
+  ]
+ },
+ "raglan-96": {
+  "stitches": 71020,
+  "inside": 0,
+  "wrist": [
+   25.83,
+   -35.86
+  ]
+ },
+ "round-106": {
+  "stitches": 79008,
+  "inside": 0,
+  "wrist": [
+   27.83,
+   -38.65
+  ]
+ },
+ "round-116": {
+  "stitches": 88528,
+  "inside": 0.0027,
+  "wrist": [
+   28.93,
+   -39.79
+  ]
+ },
+ "round-126": {
+  "stitches": 98300,
+  "inside": 0.0028,
+  "wrist": [
+   31.66,
+   -39.79
+  ]
+ },
+ "round-136": {
+  "stitches": 108052,
+  "inside": 0.0029,
+  "wrist": [
+   34.39,
+   -39.79
+  ]
+ },
+ "round-86": {
+  "stitches": 61936,
+  "inside": 0,
+  "wrist": [
+   25.69,
+   -36.01
+  ]
+ },
+ "round-96": {
+  "stitches": 70236,
+  "inside": 0,
+  "wrist": [
+   25.83,
+   -35.86
+  ]
+ }
+}

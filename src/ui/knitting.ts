@@ -1,0 +1,207 @@
+import * as THREE from "three";
+import { Garment, Kind } from "../garment/garment";
+import { BEAD_SIZES, BEAD_TONES, Bead } from "../sky/chart";
+
+/*
+ * The jumper drawn as knitting: every stitch a little V of two legs, in its
+ * yarn, over a backing of the same colour a shade darker that fills the gaps
+ * between them; and the beads, sewn on over the stitches they belong to.
+ */
+
+/** Each stitch's own frame, where it lies: along its round, up its wale, and out of the fabric. */
+export const frames = (g: Garment, positions: Float32Array) => {
+  const along = new Float32Array(g.count * 3);
+  const up = new Float32Array(g.count * 3);
+  const out = new Float32Array(g.count * 3);
+  const above = new Int32Array(g.count).fill(-1);
+  for (let i = 0; i < g.count; i++) if (g.below[i] >= 0) above[g.below[i]] = i;
+  const P = positions;
+  let agree = 0;
+  const raw = new Float32Array(g.count * 3);
+  for (const round of g.rounds) {
+    for (let k = 0; k < round.length; k++) {
+      const i = round.start + k;
+      const next = round.start + ((k + 1) % round.length), prev = round.start + ((k + round.length - 1) % round.length);
+      let ax = P[3 * next] - P[3 * prev], ay = P[3 * next + 1] - P[3 * prev + 1], az = P[3 * next + 2] - P[3 * prev + 2];
+      let l = Math.hypot(ax, ay, az) || 1;
+      ax /= l; ay /= l; az /= l;
+      const lo = g.below[i] >= 0 ? g.below[i] : i, hi = g.below[i] >= 0 ? i : above[i] >= 0 ? above[i] : i;
+      let ux = P[3 * hi] - P[3 * lo], uy = P[3 * hi + 1] - P[3 * lo + 1], uz = P[3 * hi + 2] - P[3 * lo + 2];
+      // Square to the round.
+      const d = ux * ax + uy * ay + uz * az;
+      ux -= d * ax; uy -= d * ay; uz -= d * az;
+      l = Math.hypot(ux, uy, uz);
+      if (l < 1e-6) { ux = 0; uy = 1; uz = 0; l = 1; }
+      ux /= l; uy /= l; uz /= l;
+      along.set([ax, ay, az], 3 * i);
+      up.set([ux, uy, uz], 3 * i);
+      const nx = ay * uz - az * uy, ny = az * ux - ax * uz, nz = ax * uy - ay * ux;
+      raw.set([nx, ny, nz], 3 * i);
+      agree += nx * g.normal[3 * i] + ny * g.normal[3 * i + 1] + nz * g.normal[3 * i + 2] > 0 ? 1 : -1;
+    }
+  }
+  // Which way round the rounds run decides which side the cross product comes out of: one way for the whole jumper.
+  const sign = agree >= 0 ? 1 : -1;
+  for (let k = 0; k < raw.length; k++) out[k] = raw[k] * sign;
+  if (sign < 0) for (let k = 0; k < along.length; k++) along[k] = -along[k];
+  return { along, up, out, above };
+};
+
+export type Frames = ReturnType<typeof frames>;
+
+/** One stitch's V: two legs, each a little cushion leaning out from the middle, meeting at the foot. */
+const stitchGeometry = (width: number, height: number) => {
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const index: number[] = [];
+  const segments = 10;
+  for (const side of [-1, 1]) {
+    const lean = -side * 0.42;
+    const cx = side * width * 0.24, cy = height * 0.12;
+    const a = height * 0.78, b = width * 0.29, rise = Math.min(width, height) * 0.22;
+    const centre = positions.length / 3;
+    positions.push(cx, cy, rise);
+    normals.push(0, 0, 1);
+    for (let s = 0; s < segments; s++) {
+      const t = (s / segments) * Math.PI * 2;
+      const ex = Math.cos(t) * b, ey = Math.sin(t) * a;
+      const x = cx + ex * Math.cos(lean) - ey * Math.sin(lean);
+      const y = cy + ex * Math.sin(lean) + ey * Math.cos(lean);
+      positions.push(x, y, 0);
+      const nx = Math.cos(t) * Math.cos(lean) - Math.sin(t) * Math.sin(lean) * (b / a);
+      const ny = Math.cos(t) * Math.sin(lean) + Math.sin(t) * Math.cos(lean) * (b / a);
+      const l = Math.hypot(nx, ny, 0.9);
+      normals.push(nx / l, ny / l, 0.9 / l);
+      index.push(centre, centre + 1 + s, centre + 1 + ((s + 1) % segments));
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
+  geometry.setIndex(index);
+  return geometry;
+};
+
+export interface Knitting {
+  group: THREE.Group;
+  /** Recolours every stitch: yarn 0 or 1 for each. */
+  colour: (yarn: Uint8Array, night: string, milky: string) => void;
+  beads: (beads: Bead[]) => void;
+  dispose: () => void;
+}
+
+export const buildKnitting = (g: Garment, positions: Float32Array, f: Frames): Knitting => {
+  const group = new THREE.Group();
+  const n = g.count;
+
+  // The backing: a quad from each stitch to the next along its round, down to the stitches they were worked into.
+  const quads: number[] = [];
+  for (const round of g.rounds) {
+    for (let k = 0; k < round.length; k++) {
+      const i = round.start + k, j = round.start + ((k + 1) % round.length);
+      const bi = g.below[i], bj = g.below[j];
+      if (bi < 0 || bj < 0) continue;
+      const span = Math.hypot(positions[3 * bi] - positions[3 * bj], positions[3 * bi + 1] - positions[3 * bj + 1], positions[3 * bi + 2] - positions[3 * bj + 2]);
+      if (span > 4 * g.stitchCm) continue;
+      quads.push(i, j, bj, bi);
+    }
+  }
+  const backPositions = new Float32Array(quads.length * 3 * 1.5);
+  const backColours = new Float32Array(quads.length * 3 * 1.5);
+  const backOwner = new Int32Array(quads.length * 1.5);
+  const inset = 0.12;
+  let v = 0;
+  for (let q = 0; q < quads.length; q += 4) {
+    const [a, b, c, d] = [quads[q], quads[q + 1], quads[q + 2], quads[q + 3]];
+    for (const s of [a, b, c, a, c, d]) {
+      backPositions[3 * v] = positions[3 * s] - f.out[3 * s] * inset;
+      backPositions[3 * v + 1] = positions[3 * s + 1] - f.out[3 * s + 1] * inset;
+      backPositions[3 * v + 2] = positions[3 * s + 2] - f.out[3 * s + 2] * inset;
+      backOwner[v] = a;
+      v++;
+    }
+  }
+  const back = new THREE.BufferGeometry();
+  back.setAttribute("position", new THREE.BufferAttribute(backPositions, 3));
+  back.setAttribute("color", new THREE.BufferAttribute(backColours, 3));
+  back.computeVertexNormals();
+  const backMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, side: THREE.DoubleSide });
+  const backMesh = new THREE.Mesh(back, backMaterial);
+  group.add(backMesh);
+
+  // The stitches.
+  const vGeometry = stitchGeometry(g.stitchCm, g.rowCm);
+  const vMaterial = new THREE.MeshStandardMaterial({ roughness: 0.92, metalness: 0 });
+  const stitches = new THREE.InstancedMesh(vGeometry, vMaterial, n);
+  const m = new THREE.Matrix4();
+  for (let i = 0; i < n; i++) {
+    const s = g.kind[i] === Kind.Rib ? 0.8 : 1;
+    m.set(
+      f.along[3 * i] * s, f.up[3 * i], f.out[3 * i], positions[3 * i],
+      f.along[3 * i + 1] * s, f.up[3 * i + 1], f.out[3 * i + 1], positions[3 * i + 1],
+      f.along[3 * i + 2] * s, f.up[3 * i + 2], f.out[3 * i + 2], positions[3 * i + 2],
+      0, 0, 0, 1,
+    );
+    stitches.setMatrixAt(i, m);
+  }
+  stitches.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
+  group.add(stitches);
+
+  // The beads: room for every star there is, drawn as many as there are.
+  const beadGeometry = new THREE.IcosahedronGeometry(1, 2);
+  const beadMaterial = new THREE.MeshPhysicalMaterial({
+    roughness: 0.12, metalness: 0.05, clearcoat: 1, clearcoatRoughness: 0.08, emissive: new THREE.Color("#ffffff"), emissiveIntensity: 0.06,
+  });
+  const MAX_BEADS = 6000;
+  const beadMesh = new THREE.InstancedMesh(beadGeometry, beadMaterial, MAX_BEADS);
+  beadMesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAX_BEADS * 3), 3);
+  beadMesh.count = 0;
+  group.add(beadMesh);
+  const toneColours = BEAD_TONES.map((t) => new THREE.Color(t.colour));
+
+  const nightColour = new THREE.Color(), milkyColour = new THREE.Color();
+  const colour = (yarn: Uint8Array, night: string, milky: string) => {
+    nightColour.set(night);
+    milkyColour.set(milky);
+    const sc = stitches.instanceColor!.array as Float32Array;
+    for (let i = 0; i < n; i++) {
+      const c = yarn[i] ? milkyColour : nightColour;
+      sc[3 * i] = c.r; sc[3 * i + 1] = c.g; sc[3 * i + 2] = c.b;
+    }
+    stitches.instanceColor!.needsUpdate = true;
+    const shade = 0.62;
+    for (let k = 0; k < backOwner.length; k++) {
+      const c = yarn[backOwner[k]] ? milkyColour : nightColour;
+      backColours[3 * k] = c.r * shade; backColours[3 * k + 1] = c.g * shade; backColours[3 * k + 2] = c.b * shade;
+    }
+    back.attributes.color.needsUpdate = true;
+  };
+
+  const beads = (list: Bead[]) => {
+    const count = Math.min(list.length, MAX_BEADS);
+    const bc = beadMesh.instanceColor!.array as Float32Array;
+    for (let k = 0; k < count; k++) {
+      const { stitch: i, size, tone } = list[k];
+      const r = BEAD_SIZES[size].radiusCm;
+      const lift = 0.1 + r * 0.85;
+      m.makeScale(r, r, r);
+      m.setPosition(
+        positions[3 * i] + f.out[3 * i] * lift,
+        positions[3 * i + 1] + f.out[3 * i + 1] * lift,
+        positions[3 * i + 2] + f.out[3 * i + 2] * lift,
+      );
+      beadMesh.setMatrixAt(k, m);
+      const c = toneColours[tone];
+      bc[3 * k] = c.r; bc[3 * k + 1] = c.g; bc[3 * k + 2] = c.b;
+    }
+    beadMesh.count = count;
+    beadMesh.instanceMatrix.needsUpdate = true;
+    beadMesh.instanceColor!.needsUpdate = true;
+  };
+
+  const dispose = () => {
+    back.dispose(); backMaterial.dispose(); vGeometry.dispose(); vMaterial.dispose(); beadGeometry.dispose(); beadMaterial.dispose();
+    stitches.dispose(); beadMesh.dispose();
+  };
+  return { group, colour, beads, dispose };
+};
