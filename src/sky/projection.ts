@@ -1,5 +1,5 @@
 import { Garment, Kind, Piece } from "../garment/garment";
-import { DirectionIndex, indexDirections } from "./chart";
+import { DirectionIndex, indexDirections, nearestStitch } from "./chart";
 
 /*
  * Which way each stitch looks: a unit vector per stitch, in the jumper's own
@@ -86,29 +86,59 @@ export const SHEETS = 3;
 export const sheetsOf = (g: Garment): Int8Array => Int8Array.from(g.piece, (p, s) =>
   g.kind[s] === Kind.Rib ? -1 : p === Piece.SleeveRight ? 1 : p === Piece.SleeveLeft ? 2 : 0);
 
+/**
+ * Where the side of the body under each arm looks out at the same sky as the
+ * sleeve over it: whether both take its stars, or only the sleeve does.
+ */
+export type UnderArms = "both" | "sleeve";
+
 /** A projection ready to chart: every stitch's direction, filed, and the stitches stars may be put on, filed. */
 export interface Projection {
   directions: Float32Array;
   index: DirectionIndex;
-  /** Filed by sky: one for the whole jumper, or one for each of its sheets. A star goes on each it falls on. */
+  /** Filed by sky: one for the whole jumper, or one for each surface a star may go on. A star goes on each it falls on. */
   beads: DirectionIndex[];
-  /** How many fabric stitches cannot take a star: under a sleeve that looks the same way. */
+  /** How many fabric stitches give their stars to the sleeve over them: see UnderArms. */
   covered: number;
 }
 
-export const prepare = (directions: Float32Array, shows?: Uint8Array, sheets?: Int8Array): Projection => {
-  // Every stitch's sky; only those that show for the stars.
+export interface PrepareOptions {
+  /** From the radial projection: which stitches show from outside (see outermost). The rest lie under a sleeve. */
+  shows?: Uint8Array;
+  /** Which sheet each stitch is on, where the sky is laid on each whole (see sheetsOf). */
+  sheets?: Int8Array;
+  /** Default both. */
+  underArms?: UnderArms;
+}
+
+export const prepare = (directions: Float32Array, options: PrepareOptions = {}): Projection => {
+  const { shows, sheets, underArms = "both" } = options;
+  // Every stitch's sky; for the stars, the stitches that may take one, on each surface.
   const index = indexDirections(directions);
+  const only = (keep: (stitch: number) => boolean) =>
+    indexDirections(Float32Array.from(directions, (v, k) => (keep(Math.floor(k / 3)) ? v : 0)));
+  const looks = (i: number) => directions[3 * i] !== 0 || directions[3 * i + 1] !== 0 || directions[3 * i + 2] !== 0;
   if (sheets) {
-    const beads = Array.from({ length: SHEETS }, (_, sheet) =>
-      indexDirections(Float32Array.from(directions, (v, k) => (sheets[Math.floor(k / 3)] === sheet ? v : 0))));
-    return { directions, index, beads, covered: 0 };
+    const beads = Array.from({ length: SHEETS }, (_, sheet) => only((i) => sheets[i] === sheet));
+    if (underArms === "both") return { directions, index, beads, covered: 0 };
+    // The body's stitches that look where a sleeve's do leave their stars to the sleeve.
+    const under = new Uint8Array(sheets.length);
+    let covered = 0;
+    for (let i = 0; i < sheets.length; i++) {
+      if (sheets[i] !== 0 || !looks(i)) continue;
+      const [x, y, z] = [directions[3 * i], directions[3 * i + 1], directions[3 * i + 2]];
+      if (beads.slice(1).some((sleeve) => nearestStitch(sleeve, x, y, z) >= 0)) { under[i] = 1; covered++; }
+    }
+    beads[0] = only((i) => sheets[i] === 0 && !under[i]);
+    return { directions, index, beads, covered };
   }
   if (!shows) return { directions, index, beads: [index], covered: 0 };
-  const masked = Float32Array.from(directions, (v, k) => (shows[Math.floor(k / 3)] ? v : 0));
-  let covered = 0;
-  for (let i = 0; i < shows.length; i++) if (!shows[i] && (directions[3 * i] || directions[3 * i + 1] || directions[3 * i + 2])) covered++;
-  return { directions, index, beads: [indexDirections(masked)], covered };
+  let under = 0;
+  for (let i = 0; i < shows.length; i++) if (!shows[i] && looks(i)) under++;
+  const outside = only((i) => shows[i] === 1);
+  if (underArms === "sleeve") return { directions, index, beads: [outside], covered: under };
+  // Both: the fabric under the sleeves filed apart, so a star the sleeve takes goes on the body under it as well.
+  return { directions, index, beads: under ? [outside, only((i) => !shows[i])] : [outside], covered: 0 };
 };
 
 export interface EvenOptions {

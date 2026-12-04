@@ -60,8 +60,8 @@ To be served at <https://jumpers.whichlooklike.space>.
   by the IAU boundaries.
 - **Three ways to cast the sky onto the knitting:**
   - *From the chest:* each stitch shows the sky in its direction from the
-    middle of the chest. Where the side of the body lies under a sleeve,
-    both take the Milky Way, but only the sleeve takes the stars.
+    middle of the chest. The side of the body under a sleeve looks out the
+    same way as the sleeve over it.
   - *Evenly spread:* the knitting is blown up to a sphere, so that equal
     areas of knitting hold equal areas of sky. This runs in a worker.
   - *Conformal:* each stitch is given a longitude and a latitude that keep
@@ -83,6 +83,10 @@ To be served at <https://jumpers.whichlooklike.space>.
     the back marker and each sleeve joined only at the shoulder. It is
     solved at a coarse 16 by 16 tension and carried back to yours, a second
     or two in a worker.
+- **Stars under the arms:** from the chest and conformally, the side of the
+  body under each arm shows the same stretch of sky as the sleeve over it.
+  By default both take its stars, so they show when an arm is raised; or
+  the body there can leave them to the sleeve and keep only the Milky Way.
 - **Milky Way:** a solid band at one of five outlines, or a halftone of all
   five brightnesses.
 - **Stars:** every star brighter than a magnitude you choose becomes a bead.

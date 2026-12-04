@@ -27,9 +27,9 @@ const YOKES: { id: Construction; name: string; note: string }[] = [
 ];
 
 const PROJECTIONS = [
-  { id: "radial" as const, name: "From the chest", note: "Each stitch shows the sky in its direction from the middle of the chest, as if the wearer stood in it. The side of the body under each arm takes the Milky Way but leaves its stars to the sleeve." },
+  { id: "radial" as const, name: "From the chest", note: "Each stitch shows the sky in its direction from the middle of the chest, as if the wearer stood in it." },
   { id: "even" as const, name: "Evenly spread", note: "The jumper blown up to a sphere: every patch of sky lands somewhere, and equal areas of knitting hold equal areas of sky." },
-  { id: "conformal" as const, name: "Conformal", note: "The knitting laid onto the sky keeping its shapes as it hangs, so a constellation looks as it does in the sky, only larger or smaller. Each round is close to a line of latitude, as on a hat. Each sleeve shows the sky beside it, carried on from the side of the body at the same scale, so a star near the side can be on the jumper twice. The sleeves' sky is cut down the underarm, where their rounds start." },
+  { id: "conformal" as const, name: "Conformal", note: "The knitting laid onto the sky keeping its shapes as it hangs, so a constellation looks as it does in the sky, only larger or smaller. Each round is close to a line of latitude, as on a hat. Each sleeve shows the sky beside it, carried on from the side of the body at the same scale, so a star near the side can be on the body and the sleeve. The sleeves' sky is cut down the underarm, where their rounds start." },
 ];
 
 /** Drags not yet applied to the sky. */
@@ -122,9 +122,12 @@ export function App() {
 
   const projection = useMemo(() => {
     if (!garment || !positions || !radialDirections) return undefined;
-    if (spreadKind && spread?.for === positions && spread.kind === spreadKind) return prepare(spread.directions, undefined, spread.kind === "conformal" ? sheetsOf(garment) : undefined);
-    return prepare(radialDirections, outermost(garment, positions, radialDirections));
-  }, [garment, positions, radialDirections, spreadKind, spread]);
+    const underArms = design.underArms;
+    if (spreadKind && spread?.for === positions && spread.kind === spreadKind) {
+      return prepare(spread.directions, spread.kind === "conformal" ? { sheets: sheetsOf(garment), underArms } : {});
+    }
+    return prepare(radialDirections, { shows: outermost(garment, positions, radialDirections), underArms });
+  }, [garment, positions, radialDirections, spreadKind, spread, design.underArms]);
   const spreadPending = !!spreadKind && spreadProgress !== undefined;
 
   const sky = useMemo(
@@ -394,8 +397,6 @@ export function App() {
             </div>
             <p className="note">
               {PROJECTIONS.find((p) => p.id === design.projection)!.note}
-              {design.projection === "radial" && projection && projection.covered > 0 &&
-                ` Here that is ${Math.round((projection.covered / garment!.count) * 100)}% of the stitches.`}
             </p>
           </section>
 
@@ -431,6 +432,20 @@ export function App() {
               <span>Brighter than magnitude <output>{design.magnitudeLimit.toFixed(1)}</output></span>
               <input type="range" min={1} max={5.5} step={0.1} value={design.magnitudeLimit} onChange={(e) => update({ magnitudeLimit: Number(e.target.value) })} />
             </label>
+            {design.projection !== "even" && (
+              <>
+                <h3>Under the arms</h3>
+                <div className="segmented wide" role="group" aria-label="Stars under the arms">
+                  <button aria-pressed={design.underArms === "both"} onClick={() => update({ underArms: "both" })}>Body and sleeves</button>
+                  <button aria-pressed={design.underArms === "sleeve"} onClick={() => update({ underArms: "sleeve" })}>Sleeves only</button>
+                </div>
+                <p className="note">
+                  {design.underArms === "both"
+                    ? "The side of the body under each arm looks out at the same sky as the sleeve over it. Both take its stars, so they show when an arm is raised."
+                    : `The side of the body under each arm leaves the stars it shares with the sleeve over it to the sleeve, and keeps only the Milky Way.${projection && garment && projection.covered > 0 ? ` Here that is ${Math.round((projection.covered / garment.count) * 100)}% of the stitches.` : ""}`}
+                </p>
+              </>
+            )}
             {sky && (
               <table className="tally">
                 <thead>

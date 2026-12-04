@@ -1,7 +1,7 @@
 import { Construction, constructions } from "./garment/garment";
 import { Gauge, defaultGauge, gaugeAllowed, sizes } from "./garment/sizes";
 import { MilkyWayStyle } from "./sky/chart";
-import { ProjectionKind } from "./sky/projection";
+import { ProjectionKind, UnderArms } from "./sky/projection";
 import { BEARINGS, Pose } from "./place/orient";
 import { Matrix, decode, encode, presets } from "./sky/rotation";
 
@@ -31,6 +31,8 @@ export interface Design {
   /** The tension, stitches and rounds to 10cm. */
   gauge: Gauge;
   projection: ProjectionKind;
+  /** Whether the side of the body under each arm takes the stars it shares with the sleeve over it. */
+  underArms: UnderArms;
   rotation: Matrix;
   mirrored: boolean;
   magnitudeLimit: number;
@@ -52,6 +54,7 @@ export const defaultDesign: Design = {
   size: "106",
   gauge: defaultGauge,
   projection: "radial",
+  underArms: "both",
   rotation: presets[0].matrix,
   mirrored: true,
   magnitudeLimit: 4,
@@ -76,6 +79,7 @@ export const toAddress = (d: Design) => {
   p.set("size", d.size);
   if (d.gauge.stitches !== defaultGauge.stitches || d.gauge.rows !== defaultGauge.rows) p.set("gauge", `${d.gauge.stitches}x${d.gauge.rows}`);
   p.set("cast", d.projection);
+  if (d.underArms !== "both") p.set("arms", d.underArms);
   p.set("sky", encode(d.rotation));
   if (!d.mirrored) p.set("mirror", "0");
   p.set("mag", String(d.magnitudeLimit));
@@ -111,6 +115,7 @@ export const fromAddress = (text: string): Partial<Design> => {
   if (gaugeAllowed({ stitches, rows })) out.gauge = { stitches, rows };
   const cast = p.get("cast");
   if (cast === "radial" || cast === "even" || cast === "conformal") out.projection = cast;
+  if (p.get("arms") === "sleeve") out.underArms = "sleeve";
   const sky = decode(p.get("sky"));
   if (sky) out.rotation = sky;
   if (p.get("mirror") === "0") out.mirrored = false;

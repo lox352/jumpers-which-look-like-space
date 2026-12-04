@@ -122,7 +122,7 @@ describe("the conformal projection", () => {
   });
 
   it("puts nearly all the sky on the yoke and body, a share of it on each sleeve, and bright stars on each", () => {
-    const { beads } = prepare(d, undefined, sheets);
+    const { beads } = prepare(d, { sheets });
     const found = beads.map((filed) => {
       let n = 0;
       const tries = 2000;
@@ -143,5 +143,24 @@ describe("the conformal projection", () => {
     expect(on[1]).toBeGreaterThan(0);
     expect(on[2]).toBeGreaterThan(0);
     expect(on[0]).toBeGreaterThan(Math.max(on[1], on[2]));
+  });
+
+  it("leaves the stars under the arms to the sleeves, if asked", () => {
+    const both = prepare(d, { sheets });
+    const sleeve = prepare(d, { sheets, underArms: "sleeve" });
+    expect(both.covered).toBe(0);
+    // The side of the body under each arm, not the rest of it.
+    expect(sleeve.covered / garment.count).toBeGreaterThan(0.03);
+    expect(sleeve.covered / garment.count).toBeLessThan(0.3);
+    const options = { rotation: presets[0].matrix, mirrored: true, magnitudeLimit: 4, milkyWay: "solid" as const, outline: 1 };
+    const count = (beads: typeof both.beads) => {
+      const on = [0, 0, 0];
+      for (const b of chartSky(garment, d, beads, options).beads) on[sheets[b.stitch]]++;
+      return on;
+    };
+    const [a, b] = [count(both.beads), count(sleeve.beads)];
+    expect(b[1]).toBe(a[1]);
+    expect(b[2]).toBe(a[2]);
+    expect(b[0]).toBeLessThan(a[0] - 0.5 * Math.min(a[1], a[2]));
   });
 });
