@@ -64,16 +64,22 @@ To be served at <https://jumpers.whichlooklike.space>.
     areas of knitting hold equal areas of sky. This runs in a worker.
   - *Conformal:* the knitting is laid onto the sphere keeping every angle,
     so a constellation keeps its shape wherever it falls, only larger or
-    smaller (`src/sky/conformal.ts`). The stitches are meshed round by
-    round, and the neck, hem, cuffs and underarm gaps are capped to make a
-    closed surface. The cotangent Laplacian is then solved with one point
-    of the chest sent to infinity (Angenent and Haker's method), and the
-    plane is wrapped onto the sphere by inverse stereographic projection.
-    A Möbius transformation balances the fabric's area about the sphere's
-    centre. The solve runs at a coarse 16 by 16 tension and is carried
-    back to yours, about a second in a worker. The price is size: a long,
-    narrow sleeve holds a sliver of sky (about 1% each), magnified, and
-    the yoke and body share the rest.
+    smaller (`src/sky/conformal.ts`). A conformal map of a long, narrow tube
+    shrinks the sky along it exponentially: laid on with the rest, a sleeve
+    held about 1% of the sky. So the yoke and body are laid on one sphere and
+    each sleeve on a sphere of its own, and a star can be on the jumper three
+    times. Each is meshed round by round, its openings (neck, hem, armholes;
+    a sleeve's top and cuff) capped to make a closed surface. The cotangent
+    Laplacian is then solved with one point sent to infinity (Angenent and
+    Haker's method), and the plane is wrapped onto the sphere by inverse
+    stereographic projection. A Möbius transformation balances the fabric's
+    area about the sphere's centre. The yoke and body are turned to face as
+    the radial projection does; a sleeve as if seen from inside the arm, the
+    shoulder up, the wrist down and each side of the arm looking out the way
+    it faces. A sleeve comes out as a Mercator chart wrapped round the arm:
+    most of its sky in its middle, little at either end. The solves run at a
+    coarse 16 by 16 tension and are carried back to yours, a second or two in
+    a worker.
 - **Milky Way:** a solid band at one of five outlines, or a halftone of all
   five brightnesses.
 - **Stars:** every star brighter than a magnitude you choose becomes a bead.

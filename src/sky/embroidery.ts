@@ -58,17 +58,19 @@ const STEP = (0.15 * Math.PI) / 180;
 export const embroider = (
   g: Garment,
   positions: Float32Array,
-  index: DirectionIndex,
+  index: DirectionIndex | DirectionIndex[],
   rotation: Matrix,
   mirrored: boolean,
 ): Embroidery => {
+  // On each sheet the sky is laid on whole, its own figures: see chartSky.
+  const sheets = Array.isArray(index) ? index : [index];
   const toJumper = transpose(multiply(rotation, mirrorOf(mirrored)));
   const reach = 3 * Math.max(g.stitchCm, g.rowCm);
   const apart = (a: number, b: number) =>
     Math.hypot(positions[3 * a] - positions[3 * b], positions[3 * a + 1] - positions[3 * b + 1], positions[3 * a + 2] - positions[3 * b + 2]);
   const stretches: Stretch[] = [];
   const shown = new Set<number>();
-  constellations.forEach((figure, f) => {
+  for (const sheet of sheets) constellations.forEach((figure, f) => {
     for (const line of figure.lines) {
       for (let k = 0; k + 1 < line.length; k++) {
         const a = apply(toJumper, line[k]), b = apply(toJumper, line[k + 1]);
@@ -86,7 +88,7 @@ export const embroider = (
           const u = t / steps;
           // Along the great circle.
           const wa = angle ? Math.sin((1 - u) * angle) / sin : 1 - u, wb = angle ? Math.sin(u * angle) / sin : u;
-          const s = nearestStitch(index, wa * a[0] + wb * b[0], wa * a[1] + wb * b[1], wa * a[2] + wb * b[2]);
+          const s = nearestStitch(sheet, wa * a[0] + wb * b[0], wa * a[1] + wb * b[1], wa * a[2] + wb * b[2]);
           if (s < 0) { close(false); continue; }
           const last = path[path.length - 1];
           if (s === last) continue;

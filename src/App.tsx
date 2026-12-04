@@ -5,7 +5,7 @@ import { GAUGE_LIMITS, Gauge, defaultGauge, gaugeAllowed, sizeById, sizes } from
 import { transferShape } from "./garment/transfer";
 import { yarnFor } from "./pattern/instructions";
 import { BEAD_SIZES, BEAD_TONES, Bead, HALFTONE, chartSky, floats, metres } from "./sky/chart";
-import { outermost, prepare, radial } from "./sky/projection";
+import { outermost, prepare, radial, sheetsOf } from "./sky/projection";
 import { Matrix, Vector, apply, axisAngle, multiply, mirrorOf, orthonormalise, presets, transpose } from "./sky/rotation";
 import { constellationAt } from "./sky/constellation";
 import { PIECE_NAMES, roundNumber } from "./pattern/instructions";
@@ -29,7 +29,7 @@ const YOKES: { id: Construction; name: string; note: string }[] = [
 const PROJECTIONS = [
   { id: "radial" as const, name: "From the chest", note: "Each stitch shows the sky in its direction from the middle of the chest, as if the wearer stood in it. The side of the body under each arm takes the Milky Way but leaves its stars to the sleeve." },
   { id: "even" as const, name: "Evenly spread", note: "The jumper blown up to a sphere: every patch of sky lands somewhere, and equal areas of knitting hold equal areas of sky." },
-  { id: "conformal" as const, name: "Conformal", note: "The jumper laid onto the sphere keeping every angle, so a constellation keeps its shape wherever it falls, only larger or smaller. Size is what gives: the sleeves, long and narrow, hold only a sliver of sky each, magnified, and the yoke and body share the rest." },
+  { id: "conformal" as const, name: "Conformal", note: "The knitting laid onto the sphere keeping every angle, so a constellation keeps its shape wherever it falls, only larger or smaller. The yoke and body hold the whole sky, and each sleeve holds it again, as if seen from inside the arm: the shoulder looks up, the wrist down, and the outside of the arm out to the side. A star can be on the jumper three times. Size is what gives: most of a sleeve's sky is in its middle, and the shoulder and wrist ends hold little." },
 ];
 
 /** Drags not yet applied to the sky. */
@@ -122,7 +122,7 @@ export function App() {
 
   const projection = useMemo(() => {
     if (!garment || !positions || !radialDirections) return undefined;
-    if (spreadKind && spread?.for === positions && spread.kind === spreadKind) return prepare(spread.directions);
+    if (spreadKind && spread?.for === positions && spread.kind === spreadKind) return prepare(spread.directions, undefined, spread.kind === "conformal" ? sheetsOf(garment) : undefined);
     return prepare(radialDirections, outermost(garment, positions, radialDirections));
   }, [garment, positions, radialDirections, spreadKind, spread]);
   const spreadPending = !!spreadKind && spreadProgress !== undefined;

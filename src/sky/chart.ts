@@ -151,8 +151,13 @@ export const columnOf = (garment: Garment) => {
   return c;
 };
 
-/** `beads` files the stitches a star may be put on: all of them, or only those that show. */
-export const chartSky = (garment: Garment, directions: Float32Array, beads: DirectionIndex, options: SkyOptions): SkyChart => {
+/**
+ * `beads` files the stitches a star may be put on: all of them, or only those
+ * that show; or one filing for each sheet the sky is laid on whole, when a
+ * star goes on each.
+ */
+export const chartSky = (garment: Garment, directions: Float32Array, beads: DirectionIndex | DirectionIndex[], options: SkyOptions): SkyChart => {
+  const sheets = Array.isArray(beads) ? beads : [beads];
   const raster = milkyWayRaster();
   const toSky = multiply(options.rotation, mirrorOf(options.mirrored));
   const yarn = new Uint8Array(garment.count);
@@ -172,10 +177,15 @@ export const chartSky = (garment: Garment, directions: Float32Array, beads: Dire
   for (const star of stars) {
     if (star.magnitude >= options.magnitudeLimit) break;
     const [x, y, z] = apply(toJumper, [star.x, star.y, star.z]);
-    const stitch = nearestStitch(beads, x, y, z);
-    if (stitch < 0) { lost++; continue; }
-    if (taken.has(stitch)) { hidden++; continue; }
-    taken.set(stitch, { stitch, star, size: beadSize(star.magnitude), tone: beadTone(star.bv) });
+    let placed = false;
+    for (const sheet of sheets) {
+      const stitch = nearestStitch(sheet, x, y, z);
+      if (stitch < 0) continue;
+      placed = true;
+      if (taken.has(stitch)) { hidden++; continue; }
+      taken.set(stitch, { stitch, star, size: beadSize(star.magnitude), tone: beadTone(star.bv) });
+    }
+    if (!placed) lost++;
   }
   return { yarn, beads: [...taken.values()], lost, hidden };
 };

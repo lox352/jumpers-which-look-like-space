@@ -1,36 +1,42 @@
 import { Garment, Kind, Piece } from "../garment/garment";
 import { transferShape } from "../garment/transfer";
-import { alignTo, radial } from "./projection";
+import { SHEETS, alignTo, radial, sheetsOf } from "./projection";
 
 /*
  * The conformal projection: the knitting laid onto the sphere keeping every
  * angle, so that a small shape - a constellation's corner, a star's spacing
  * from its neighbours - comes out the same shape on the jumper as in the
  * sky, only larger or smaller. What it cannot keep is size: a conformal map
- * of a long, narrow tube shrinks the sky along it exponentially, so a
- * sleeve's lower half holds a sliver of sky, magnified.
+ * of a long, narrow tube shrinks the sky along it exponentially. Laid on
+ * with the rest, a sleeve held a sliver of sky, magnified. So each sleeve
+ * is laid on a sphere of its own, and the yoke and body on another: a star
+ * can be on the jumper three times, once on each.
  *
- * How:
+ * How, for each of the three:
  *
  * 1. The knitting is a mesh: each round's stitches joined to the stitches of
  *    the round before that they were worked into, in triangles. The ribs are
  *    left out, so the neck, the hem and the cuffs are openings; so are the
- *    small gaps where the sleeves meet the body under each arm. Each is
- *    closed with a cap, one point at its middle joined to every stitch round
- *    its edge, making the jumper a closed surface with no handles: one that
- *    can be laid onto a sphere.
- * 2. Laid onto the plane first, conformally, with one triangle on the chest
- *    sent out to infinity: the cotangent Laplacian solved against the
- *    derivative of a point there, after Angenent and Haker ("Conformal
- *    surface parameterization for texture mapping", 2000). The plane is then
- *    wrapped onto the sphere by inverse stereographic projection, which keeps
- *    angles too.
+ *    armholes, where the sleeves are left out of the body's mesh and the
+ *    body out of theirs. Each is closed with a cap, one point at its middle
+ *    joined to every stitch round its edge, making a closed surface with no
+ *    handles: one that can be laid onto a sphere.
+ * 2. Laid onto the plane first, conformally, with one triangle sent out to
+ *    infinity (on the chest, or halfway down the outside of the arm): the
+ *    cotangent Laplacian solved against the derivative of a point there,
+ *    after Angenent and Haker ("Conformal surface parameterization for
+ *    texture mapping", 2000). The plane is then wrapped onto the sphere by
+ *    inverse stereographic projection, which keeps angles too.
  * 3. A conformal map is only settled up to a Möbius transformation, which
  *    can slide any part of it over most of the sphere. The one chosen is the
  *    one that balances the knitting: equal areas of fabric weighed as equal
- *    masses on the sphere, their centre at the sphere's centre.
- * 4. Turned, as nearly as a rotation allows, onto where the radial
- *    projection looks, so the neck is up and the chest forward.
+ *    masses on the sphere, their centre at the sphere's centre. A sleeve
+ *    comes out as a Mercator chart does, wrapped round the arm: most of its
+ *    sky in its middle, its two ends at the poles.
+ * 4. Turned, as nearly as a rotation allows: the yoke and body onto where
+ *    the radial projection looks, so the neck is up and the chest forward; a
+ *    sleeve as if seen from inside the arm, each side of it looking out the
+ *    way it faces, the shoulder's end up and the wrist's down.
  */
 
 export interface ConformalOptions {
@@ -58,9 +64,10 @@ export interface Mesh {
 /** The furthest along the round before that one stitch's triangles reach to the next stitch's. */
 const FAN = 10;
 
-/** The knitting as a closed mesh of triangles: see 1 above. */
-export const meshOf = (g: Garment, positions: Float32Array = g.position): Mesh => {
-  const fabric = (i: number) => i >= 0 && g.kind[i] !== Kind.Rib;
+/** The knitting as a closed mesh of triangles: see 1 above. Given `sheet`, only that surface, its openings capped too. */
+export const meshOf = (g: Garment, positions: Float32Array = g.position, sheet?: number): Mesh => {
+  const on = sheet === undefined ? undefined : sheetsOf(g);
+  const fabric = (i: number) => i >= 0 && g.kind[i] !== Kind.Rib && (!on || on[i] === sheet);
   const tris: number[] = [];
   for (const round of g.rounds) {
     if (round.rib) continue;
@@ -254,14 +261,37 @@ export const conformal = (g: Garment, options: ConformalOptions = {}): Conformal
     }
     return { directions, iterations: found.iterations };
   }
-  const mesh = meshOf(g, positions);
-  const L = laplacian(mesh);
-  options.onProgress?.(0.05);
+  const sheet = sheetsOf(g);
+  const directions = new Float32Array(g.count * 3);
+  let iterations = 0;
+  const toward = radial(g, positions);
+  for (let k = 0; k < SHEETS; k++) {
+    const progress = (f: number) => options.onProgress?.((k + f) / SHEETS);
+    const stitches: number[] = [];
+    for (let s = 0; s < g.count; s++) if (sheet[s] === k) stitches.push(s);
+    // The point sent to infinity: the middle of the front, halfway down the body; on a sleeve, the top of the arm halfway down it.
+    const piece = k === 0 ? Piece.Body : k === 1 ? Piece.SleeveRight : Piece.SleeveLeft;
+    const rounds = g.rounds.filter((r) => r.piece === piece);
+    const round = rounds[Math.floor(rounds.length / 2)];
+    const found = sphere(g, positions, k, round.start + Math.floor(round.length / 2), options.tolerance ?? 1e-7, progress);
+    iterations += found.iterations;
+    // Turned: see 4 above.
+    const targets = k === 0
+      ? stitches.map((s) => [toward[3 * s], toward[3 * s + 1], toward[3 * s + 2]] as const)
+      : aroundTheArm(g, positions, piece, stitches);
+    alignTo(found.points, targets);
+    stitches.forEach((s, j) => { for (let x = 0; x < 3; x++) directions[3 * s + x] = found.points[3 * j + x]; });
+  }
+  options.onProgress?.(1);
+  return { directions, iterations };
+};
 
-  // The point sent to infinity: in a triangle round the middle of the front, halfway down the body.
-  const body = g.rounds.filter((r) => r.piece === Piece.Body);
-  const round = body[Math.floor(body.length / 2)];
-  const middle = round.start + Math.floor(round.length / 2);
+/** One surface laid onto the sphere, balanced: see 2 and 3 above. Its stitches' points, in order. */
+const sphere = (g: Garment, positions: Float32Array, sheet: number, middle: number, tolerance: number, onProgress: (f: number) => void) => {
+  const mesh = meshOf(g, positions, sheet);
+  const L = laplacian(mesh);
+  onProgress(0.05);
+
   let face = -1;
   for (let f = 0; f < mesh.triangles.length && face < 0; f += 3) if (mesh.triangles[f] === middle) face = f;
   const [A, B, C] = [mesh.triangles[face], mesh.triangles[face + 1], mesh.triangles[face + 2]];
@@ -285,15 +315,15 @@ export const conformal = (g: Garment, options: ConformalOptions = {}): Conformal
     re[v] = nrm[0] / s;
     im[v] = -nrm[1] / s;
   }
-  const tolerance = options.tolerance ?? 1e-7;
-  const u = solve(L, re, tolerance, () => options.onProgress?.(0.3));
-  options.onProgress?.(0.5);
-  const v = solve(L, im, tolerance, () => options.onProgress?.(0.8));
-  options.onProgress?.(0.9);
+  const u = solve(L, re, tolerance, () => onProgress(0.3));
+  onProgress(0.5);
+  const v = solve(L, im, tolerance, () => onProgress(0.8));
+  onProgress(0.9);
 
   // Onto the sphere, the point at infinity at the north pole.
+  const sheets = sheetsOf(g);
   const fabric: number[] = [];
-  for (let s = 0; s < g.count; s++) if (g.kind[s] !== Kind.Rib) fabric.push(s);
+  for (let s = 0; s < g.count; s++) if (sheets[s] === sheet) fabric.push(s);
   // Centred on the plane first, so the stereographic wrap is near balanced to begin with.
   let mu = 0, mv = 0, total = 0;
   for (const s of fabric) { mu += L.area[s] * u.x[s]; mv += L.area[s] * v.x[s]; total += L.area[s]; }
@@ -317,14 +347,52 @@ export const conformal = (g: Garment, options: ConformalOptions = {}): Conformal
     const a = off > 0.5 ? c.map((x) => (x * 0.5) / off) : c;
     points = points.map((x) => translate(x, a));
   }
+  const out = new Float64Array(fabric.length * 3);
+  points.forEach((q, k) => { out[3 * k] = q[0]; out[3 * k + 1] = q[1]; out[3 * k + 2] = q[2]; });
+  return { points: out, iterations: u.iterations + v.iterations };
+};
 
-  // Turned onto the radial projection's frame: see 4 above.
-  const toward = radial(g, positions);
-  const x = new Float64Array(fabric.length * 3);
-  points.forEach((q, k) => { x[3 * k] = q[0]; x[3 * k + 1] = q[1]; x[3 * k + 2] = q[2]; });
-  alignTo(x, fabric.map((s) => [toward[3 * s], toward[3 * s + 1], toward[3 * s + 2]] as const));
-  const directions = new Float32Array(g.count * 3);
-  fabric.forEach((s, k) => { directions[3 * s] = x[3 * k]; directions[3 * s + 1] = x[3 * k + 1]; directions[3 * s + 2] = x[3 * k + 2]; });
-  options.onProgress?.(1);
-  return { directions, iterations: u.iterations + v.iterations };
+/**
+ * Where a sleeve's sky is turned to: as if seen from inside the arm. Round
+ * the arm, each side looks out the way it faces, the top of the arm up and
+ * its front forward; along it, the sky runs from the shoulder's pole to the
+ * wrist's as a tube's conformal map runs, as a Mercator chart's latitude
+ * does, half of it within a third of the sleeve's width either side of the
+ * middle.
+ */
+const aroundTheArm = (g: Garment, positions: Float32Array, piece: number, stitches: number[]) => {
+  const rounds = g.rounds.filter((r) => r.piece === piece);
+  const first = g.rounds.indexOf(rounds[0]);
+  const centres = rounds.map((r) => {
+    const c = [0, 0, 0];
+    for (let k = 0; k < r.length; k++) for (let x = 0; x < 3; x++) c[x] += positions[3 * (r.start + k) + x] / r.length;
+    return c;
+  });
+  const girth = rounds.map((r) => {
+    let l = 0;
+    for (let k = 0; k < r.length; k++) {
+      const a = r.start + k, b = r.start + ((k + 1) % r.length);
+      l += Math.hypot(positions[3 * b] - positions[3 * a], positions[3 * b + 1] - positions[3 * a + 1], positions[3 * b + 2] - positions[3 * a + 2]);
+    }
+    return l;
+  });
+  // How far along the sleeve each round is, in its own girths: the length a conformal map measures.
+  const along = [0];
+  for (let r = 1; r < rounds.length; r++) {
+    const step = Math.hypot(...[0, 1, 2].map((x) => centres[r][x] - centres[r - 1][x]));
+    along.push(along[r - 1] + (2 * Math.PI * step) / ((girth[r] + girth[r - 1]) / 2));
+  }
+  const middle = along[along.length - 1] / 2;
+  const axis = [0, 1, 2].map((x) => centres[centres.length - 1][x] - centres[0][x]);
+  const la = Math.hypot(...axis) || 1;
+  for (let x = 0; x < 3; x++) axis[x] /= la;
+  return stitches.map((s) => {
+    const r = g.round[s] - first;
+    const out = [0, 1, 2].map((x) => positions[3 * s + x] - centres[r][x]);
+    const o = out[0] * axis[0] + out[1] * axis[1] + out[2] * axis[2];
+    for (let x = 0; x < 3; x++) out[x] -= o * axis[x];
+    const lo = Math.hypot(...out) || 1;
+    const sin = Math.tanh(along[r] - middle), cos = Math.sqrt(1 - sin * sin);
+    return [0, 1, 2].map((x) => (cos * out[x]) / lo + sin * axis[x]) as unknown as readonly [number, number, number];
+  });
 };

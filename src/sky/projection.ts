@@ -75,23 +75,40 @@ export const outermost = (garment: Garment, positions: Float32Array, directions:
     cell >= 0 && (sleeve(garment.piece[i]) || radius[i] >= far[cell] - SHOWS_WITHIN_CM) ? 1 : 0);
 };
 
+/**
+ * The surfaces a projection may lay a whole sky on, each a sphere's worth:
+ * the yoke and body together, and each sleeve by itself. The conformal
+ * projection does, so a star can be on the jumper three times; the others
+ * lay one sky over the whole jumper. By stitch, which one it is on, or -1
+ * for a rib.
+ */
+export const SHEETS = 3;
+export const sheetsOf = (g: Garment): Int8Array => Int8Array.from(g.piece, (p, s) =>
+  g.kind[s] === Kind.Rib ? -1 : p === Piece.SleeveRight ? 1 : p === Piece.SleeveLeft ? 2 : 0);
+
 /** A projection ready to chart: every stitch's direction, filed, and the stitches stars may be put on, filed. */
 export interface Projection {
   directions: Float32Array;
   index: DirectionIndex;
-  beads: DirectionIndex;
+  /** Filed by sky: one for the whole jumper, or one for each of its sheets. A star goes on each it falls on. */
+  beads: DirectionIndex[];
   /** How many fabric stitches cannot take a star: under a sleeve that looks the same way. */
   covered: number;
 }
 
-export const prepare = (directions: Float32Array, shows?: Uint8Array): Projection => {
+export const prepare = (directions: Float32Array, shows?: Uint8Array, sheets?: Int8Array): Projection => {
   // Every stitch's sky; only those that show for the stars.
   const index = indexDirections(directions);
-  if (!shows) return { directions, index, beads: index, covered: 0 };
+  if (sheets) {
+    const beads = Array.from({ length: SHEETS }, (_, sheet) =>
+      indexDirections(Float32Array.from(directions, (v, k) => (sheets[Math.floor(k / 3)] === sheet ? v : 0))));
+    return { directions, index, beads, covered: 0 };
+  }
+  if (!shows) return { directions, index, beads: [index], covered: 0 };
   const masked = Float32Array.from(directions, (v, k) => (shows[Math.floor(k / 3)] ? v : 0));
   let covered = 0;
   for (let i = 0; i < shows.length; i++) if (!shows[i] && (directions[3 * i] || directions[3 * i + 1] || directions[3 * i + 2])) covered++;
-  return { directions, index, beads: indexDirections(masked), covered };
+  return { directions, index, beads: [indexDirections(masked)], covered };
 };
 
 export interface EvenOptions {

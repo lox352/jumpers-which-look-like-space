@@ -52,7 +52,7 @@ describe("embroidering the constellations", () => {
       for (const line of figure.lines) {
         for (const v of line) {
           const [x, y, z] = apply(toJumper, v);
-          const s = nearestStitch(projection.beads, x, y, z);
+          const s = nearestStitch(projection.beads[0], x, y, z);
           if (s < 0) continue;
           stars++;
           if (!on.has(s)) missed++;
