@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { sizeById } from "../garment/sizes";
 import { designAt } from "../state";
-import { Linked, Project, byRecent, getProject, keepLinked, safariTab } from "../jumpers/projects";
+import { Linked, Project, byRecent, getProject, keepLinked, removeProject, safariTab } from "../jumpers/projects";
 import { YOKES, knittedShare, skyWords } from "./words";
 
 /*
@@ -41,6 +41,9 @@ function JumperCard({ project, children }: { project: Project; children?: React.
 export function Home({ projects, onOpen, onDesign }: Props) {
   const safari = safariTab();
   const list = byRecent(projects);
+  const remove = (p: Project) => {
+    if (window.confirm(`Delete “${p.name}”, and how far it has got? It can't be undone, unless you have its link.`)) removeProject(p.id);
+  };
   return (
     <div className="app home">
       <header className="masthead">
@@ -56,9 +59,12 @@ export function Home({ projects, onOpen, onDesign }: Props) {
         <div className="jumper-list">
           {list.map((p) => (
             <JumperCard key={p.id} project={p}>
-              <button className="button" onClick={() => onOpen(p.id)}>
-                {p.progress >= p.count ? "Look back" : p.progress > 0 ? "Carry on" : "Start knitting"}
-              </button>
+              <div className="jumper-actions">
+                <button className="button" onClick={() => onOpen(p.id)}>
+                  {p.progress >= p.count ? "Look back" : p.progress > 0 ? "Carry on" : "Start knitting"}
+                </button>
+                <button className="link danger" onClick={() => remove(p)}>Delete</button>
+              </div>
             </JumperCard>
           ))}
           <button className="jumper-card new" onClick={onDesign}>
