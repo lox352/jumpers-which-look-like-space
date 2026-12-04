@@ -30,9 +30,9 @@ export const defaultDesign: Design = {
   mirrored: true,
   magnitudeLimit: 4,
   milkyWay: "solid",
-  outline: 2,
+  outline: 1,
   night: "#1c2140",
-  milky: "#e9dfc8",
+  milky: "#4b1f6e",
 };
 
 const colour = (text: string | null) => (text && /^[0-9a-f]{6}$/i.test(text) ? `#${text.toLowerCase()}` : undefined);
