@@ -11,6 +11,18 @@
   --accent-soft: #e3e5ff;
   --radius: 10px;
   --panel: 392px;
+  /* What Sweat Shop's chart reads (src/sweatshop/ui/chart/Chart.css), in this site's colours. */
+  --paper-raised: #f8f6f2;
+  --paper-sunk: #e4dfd5;
+  --crimson: #bb2c43;
+  --crimson-dark: #94202f;
+  --body: "Instrument Sans Variable", "Instrument Sans", system-ui, sans-serif;
+  --text-xs: 0.8rem;
+  --text-s: 0.9rem;
+  --text-m: 1rem;
+  --text-l: 1.15rem;
+  --text-xl: 1.45rem;
+  --radius-small: 2px;
   font-family: "Instrument Sans Variable", "Instrument Sans", system-ui, sans-serif;
   font-size: 15px;
   line-height: 1.45;
@@ -199,23 +211,23 @@ button { cursor: pointer; }
 .note.first { margin: 0 0 12px; }
 .check.embroider { margin-top: 16px; }
 
-/* The chart */
-.chart { position: absolute; inset: 0; display: grid; grid-template-rows: auto 1fr auto; grid-template-columns: minmax(0, 1fr); background: var(--paper); }
-.chart-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 10px 16px; border-bottom: 1px solid var(--rule); }
-.zoom { display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; background: var(--paper-deep); }
-.zoom button { width: 28px; height: 26px; border: 0; border-radius: 999px; background: transparent; font-size: 16px; line-height: 1; }
-.zoom button:hover:not(:disabled) { background: var(--ink); color: var(--paper); }
-.zoom button:disabled { opacity: 0.35; }
+/* The chart: Sweat Shop's, filling the view, the knitting under it. */
+.chart { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--paper); }
+.chart-tools { flex: none; display: flex; align-items: center; gap: 10px 16px; padding: 8px 16px; border-bottom: 1px solid var(--rule); font-size: 12.5px; }
 .chart-tools .link { margin-left: auto; font-size: 13px; }
-.chart-frame { position: relative; min-height: 0; }
-.chart-scroll { position: absolute; inset: 0; overflow: auto; cursor: crosshair; }
-.chart-canvas { position: absolute; left: 0; top: 0; pointer-events: none; }
+.chart-body { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.chart-body .chart-frame { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; border: 0; border-radius: 0; padding: 0; }
+.chart-body .chart-scroll { flex: 1; height: auto; min-height: 0; padding: 0.5rem; }
+.chart-body .chart-help { flex: none; margin: 0; padding: 0 16px; border-top: 1px solid var(--rule); font-size: 13px; }
+.chart-body .chart-help summary { display: flex; align-items: center; min-height: 36px; }
+.chart-body .chart-help[open] { max-height: 40%; overflow-y: auto; }
+.picker-sky p { margin: 0; font-size: var(--text-s); }
 .chart-key {
-  display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding: 10px 16px;
+  flex: none; display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding: 8px 16px;
   list-style: none; font-size: 12px; color: var(--ink-soft); border-top: 1px solid var(--rule);
 }
 .chart-key li { display: flex; align-items: center; gap: 6px; }
-.key-cell { width: 16px; height: 14px; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.18); }
+.key-cell { width: 15px; height: 15px; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.18); }
 .key-sizes { color: var(--ink-faint); }
 
 .run {
@@ -223,19 +235,12 @@ button { cursor: pointer; }
   border-radius: 6px; font-size: 12.5px; font-weight: 650; font-variant-numeric: tabular-nums;
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15);
 }
-.chart-pick, .knitting {
-  position: absolute; z-index: 2; left: 16px; bottom: 16px; width: min(420px, calc(100% - 32px));
-  background: rgba(248, 246, 242, 0.94); backdrop-filter: blur(10px);
-  border-radius: var(--radius); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 8px 28px rgba(0, 0, 0, 0.12);
-}
-.chart-pick { bottom: auto; top: 16px; padding: 14px 16px; }
-.chart-pick-actions { display: flex; align-items: center; gap: 14px; margin-top: 12px; font-size: 13px; }
-.stitch-card { display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: start; font-size: 13px; }
-.stitch-card strong, .stitch-card .quiet { display: block; }
+.knitting { flex: none; background: var(--card); border-top: 1px solid var(--rule); }
+.knitting > * { max-width: 720px; }
 .knitting-closed { display: flex; align-items: center; gap: 14px; padding: 12px 14px 12px 16px; font-size: 13px; }
 .knitting-closed > div { flex: 1; }
 .knit-panel { position: relative; padding: 18px 16px 12px; font-size: 13px; }
-.knit-bar { position: absolute; left: 0; right: 0; top: 0; height: 4px; border-radius: var(--radius) var(--radius) 0 0; background: var(--paper-deep); overflow: hidden; }
+.knit-bar { position: absolute; left: 0; right: 0; top: 0; height: 4px; background: var(--paper-deep); overflow: hidden; }
 .knit-bar span { display: block; height: 100%; background: var(--accent); }
 .knit-close { position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; border: 0; border-radius: 50%; background: transparent; font-size: 18px; line-height: 1; color: var(--ink-soft); }
 .knit-close:hover { background: var(--paper-deep); }
@@ -301,17 +306,15 @@ button { cursor: pointer; }
   .masthead { flex-wrap: wrap; gap: 10px; padding: 10px 14px; }
   .masthead h1 { font-size: 15px; width: 100%; }
   .hint { display: none; }
-  .viewport.view-chart { height: auto; min-height: 0; overflow: visible; }
-  .chart { position: relative; inset: auto; }
+  /* The chart a screen high, to scroll inside; knitting, it takes the whole screen, as Sweat Shop's does. */
+  .viewport.view-chart { height: calc(100svh - 52px); min-height: 360px; }
+  .chart.is-knitting { position: fixed; inset: 0; z-index: 50; }
+  .chart.is-knitting .chart-tools, .chart.is-knitting .chart-help { display: none; }
+  .chart-hint { display: none; }
   .viewport.view-pattern { height: auto; overflow: visible; }
-  .chart-tools { flex-wrap: nowrap; padding: 8px 10px; gap: 8px; }
-  .chart-tools .segmented { flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
-  .chart-tools .segmented button { white-space: nowrap; }
-  .chart-tools .link { display: none; }
-  .chart-frame { display: grid; grid-template-rows: 58svh auto; grid-template-columns: minmax(0, 1fr); }
-  .chart-scroll { position: relative; inset: auto; }
-  .knitting { position: static; width: auto; border-radius: 0; box-shadow: none; border-top: 1px solid var(--rule); backdrop-filter: none; }
-  .knit-bar { border-radius: 0; }
+  .chart-tools { padding: 6px 10px; }
+  .knit-panel { padding: 14px 12px 10px; }
+  .knit-what { font-size: 15.5px; }
   .knit-coming { margin-left: 0; }
   .knit-keys { display: none; }
   .chart-key { gap: 4px 10px; padding: 8px 10px; font-size: 11px; }

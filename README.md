@@ -56,19 +56,23 @@ To be served at <https://jumpers.whichlooklike.space>.
   knitting and where it leaves it, at the neck, a hem, a cuff or under an
   arm; the thread goes straight between the ends, and starts again where
   the line comes back.
-- **Chart:** Sweat Shop's chart, brought over. The whole jumper is on one
-  chart: the yoke, with the body and both sleeves side by side above it.
-  Each piece also has a chart of its own. Every stitch stands over the
-  stitch it was knitted into, so a column of the chart is a column of the
-  knitting. It is read from the foot up and from right to left. Cells carry
-  their yarn, a symbol for each purl, make-one, decrease, cast-on and
-  pick-up, the beads, and the embroidery. As in Sweat Shop, the chart
-  closes up as it scrolls: a column no row in view has a stitch in, lying
-  between stitches that touch in the knitting, gives up its room, so the
-  stitches on the needles stand side by side, and a dashed line marks
-  where columns were closed. You can download each chart, whole, as a PNG.
-- **Knitting along:** start knitting, or pick any stitch and knit from
-  there. The panel says where you are and what to do next. It gives how many
+- **Chart:** Sweat Shop's own chart, its code brought over whole
+  (`src/sweatshop`, from the sweat-shop repository) and fed this jumper's
+  stitches by `src/pattern/sweatshop.ts`. The whole jumper is on one chart:
+  the yoke, with the body and both sleeves side by side above it. Every
+  stitch stands over the stitch it was knitted into, so a column of the
+  chart is a column of the knitting. It is read from the foot up and from
+  right to left. It is painted on tiles as they come into view, so it
+  scrolls smoothly on a phone. Pinch, ctrl-scroll or the + and − keys zoom
+  it. It closes up the columns and rows that nothing in view has a stitch
+  in, so the stitches on the needles stand side by side. Tap a stitch to
+  see what it is, its constellation and any bead, and to knit up to it.
+  Laid over Sweat Shop's chart are the jumper's own beads, its embroidery
+  from star to star, and the test sphere's colours. You can download the
+  whole chart as a PNG.
+- **Knitting along:** start knitting, or tap any stitch and knit up to
+  it. On a phone, knitting takes the whole screen, as in Sweat Shop: the
+  chart above, the panel below. The panel says where you are and what to do next. It gives how many
   stitches of that colour come before a change, each bead and how to place
   it, and the steps that are not stitches: casting on, putting a sleeve on
   hold, picking up. The chart follows you and veils what is done. Progress
