@@ -4,6 +4,9 @@
 // src/data/stars.json: [ra°, dec°, magnitude, B-V], to magnitude 5.5, brightest first.
 // src/data/milky-way.json: the five nested Milky Way outlines, as rings of [ra°, dec°].
 // src/data/constellations.json: each constellation's stick figure, [id, lines of [ra°, dec°]].
+// src/data/constellation-bounds.json: each constellation's IAU boundary and name, [id, name, ring of [ra°, dec°]],
+//   from d3-celestial's constellations.bounds.json and constellations.json, if a second folder holding them is given:
+//   node scripts/sky-data.mjs <assets> <folder with constellations.bounds.json and constellations.json>
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -35,4 +38,15 @@ const figures = JSON.parse(readFileSync(join(from, "constellations.lines.json"),
     f.geometry.coordinates.map((line) => line.map(([ra, dec]) => [round(((ra % 360) + 360) % 360, 3), round(dec, 3)])),
   ]);
 writeFileSync("src/data/constellations.json", JSON.stringify(figures));
+const more = process.argv[3];
+if (more) {
+  const names = new Map(JSON.parse(readFileSync(join(more, "constellations.json"), "utf8")).features.map((f) => [f.id, f.properties.name]));
+  const bounds = JSON.parse(readFileSync(join(more, "constellations.bounds.json"), "utf8")).features.map((f) => [
+    f.id,
+    f.id === "Ser" ? "Serpens" : names.get(f.id) ?? f.id,
+    f.geometry.coordinates[0].map(([ra, dec]) => [round(((ra % 360) + 360) % 360, 3), round(dec, 3)]),
+  ]);
+  writeFileSync("src/data/constellation-bounds.json", JSON.stringify(bounds));
+  console.log(`${bounds.length} constellation boundaries`);
+}
 console.log(`${stars.length} stars, ${levels.length} Milky Way levels, ${figures.length} constellations`);

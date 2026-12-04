@@ -2,14 +2,18 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Mannequin, ShapeEntry, loadMannequin, loadShape, loadShapeIndex } from "./assets";
 import { Construction, knit } from "./garment/garment";
 import { sizeById, sizes } from "./garment/sizes";
-import { BEAD_SIZES, BEAD_TONES, HALFTONE, chartSky, floats, metres } from "./sky/chart";
+import { BEAD_SIZES, BEAD_TONES, Bead, HALFTONE, chartSky, floats, metres } from "./sky/chart";
 import { outermost, prepare, radial } from "./sky/projection";
-import { Matrix, Vector, axisAngle, multiply, mirrorOf, orthonormalise, presets, transpose } from "./sky/rotation";
+import { Matrix, Vector, apply, axisAngle, multiply, mirrorOf, orthonormalise, presets, transpose } from "./sky/rotation";
+import { constellationAt } from "./sky/constellation";
+import { PIECE_NAMES, roundNumber } from "./pattern/instructions";
 import { Design, initialDesign, keep } from "./state";
 import { Chart } from "./ui/Chart";
 import { Pattern } from "./ui/Pattern";
-import { embroider, threadMetres } from "./sky/embroidery";
+import { Stretch, embroider, threadMetres } from "./sky/embroidery";
+import { asHex, raDec, testColours } from "./sky/testSphere";
 import { SkyGlobe } from "./ui/SkyGlobe";
+import { SkyFromPlace } from "./ui/SkyFromPlace";
 import { DragMode, Stage } from "./ui/Stage";
 import { frames } from "./ui/knitting";
 import type { EvenReply, EvenRequest } from "./sky/even.worker";
@@ -31,6 +35,7 @@ type Turning = { axis: Vector; angle: number }[];
 export function App() {
   const [design, setDesign] = useState<Design>(initialDesign);
   const update = useCallback((patch: Partial<Design>) => setDesign((d) => ({ ...d, ...patch })), []);
+  const setRotation = useCallback((rotation: Matrix) => update({ rotation }), [update]);
   useEffect(() => {
     const t = window.setTimeout(() => keep(design), 250);
     return () => window.clearTimeout(t);
@@ -117,7 +122,36 @@ export function App() {
     () => (design.embroidery && garment && positions && projection ? embroider(garment, positions, projection.beads, design.rotation, design.mirrored) : undefined),
     [design.embroidery, garment, positions, projection, design.rotation, design.mirrored],
   );
-  const noLines = useMemo(() => [] as number[][], []);
+  const noLines = useMemo(() => [] as Stretch[], []);
+  const noBeads = useMemo(() => [] as Bead[], []);
+
+  // Where in the sky a stitch looks, and the constellation there.
+  const skyAt = useCallback((s: number) => {
+    if (!projection || s < 0) return undefined;
+    const d = projection.directions;
+    if (!d[3 * s] && !d[3 * s + 1] && !d[3 * s + 2]) return undefined;
+    const v = apply(multiply(design.rotation, mirrorOf(design.mirrored)), [d[3 * s], d[3 * s + 1], d[3 * s + 2]]);
+    const [ra, dec] = raDec(...v);
+    const h = Math.floor(ra / 15), m = Math.floor((ra / 15 - h) * 60);
+    return {
+      constellation: constellationAt(...v)?.name,
+      at: `${h}h ${String(m).padStart(2, "0")}m, ${dec >= 0 ? "+" : "−"}${Math.abs(Math.round(dec))}°`,
+    };
+  }, [projection, design.rotation, design.mirrored]);
+  const constellationOf = useCallback((s: number) => {
+    const sky = skyAt(s);
+    return sky?.constellation && `${sky.constellation}, looking out at ${sky.at}`;
+  }, [skyAt]);
+  const [picked, setPicked] = useState(-1);
+  useEffect(() => setPicked(-1), [garment]);
+  const pickedSky = skyAt(picked);
+
+  // The test sphere, in the sky's place.
+  const testSphere = useMemo(
+    () => (design.testSphere && garment && projection ? testColours(garment, projection.directions, design.rotation, design.mirrored) : undefined),
+    [design.testSphere, garment, projection, design.rotation, design.mirrored],
+  );
+  const testHex = useMemo(() => (testSphere ? asHex(testSphere) : undefined), [testSphere]);
 
   // Turning the sky: drags gathered and applied once a frame.
   const turning = useRef<Turning>([]);
@@ -136,7 +170,8 @@ export function App() {
           // Content at v moves to Rv: the sky now at v is what was at R^-1 v.
           rotation = multiply(multiply(multiply(rotation, mirror), transpose(axisAngle(a, t))), mirror);
         }
-        return { ...d, rotation: orthonormalise(rotation) };
+        // Turned by hand, the sky is no longer the one over a place.
+        return { ...d, rotation: orthonormalise(rotation), source: undefined };
       });
     });
   }, []);
@@ -185,16 +220,30 @@ export function App() {
                 positions={positions}
                 frames={stitchFrames}
                 yarn={sky.yarn}
-                beads={sky.beads}
-                embroidery={embroidery?.paths ?? noLines}
+                beads={testSphere ? noBeads : sky.beads}
+                embroidery={embroidery?.stretches ?? noLines}
                 thread={design.thread}
                 night={design.night}
                 milky={design.milky}
+                colours={testSphere}
                 mannequin={isSettled ? mannequin : undefined}
                 showBody={showBody}
                 drag={drag}
                 onTurn={turn}
+                onPick={setPicked}
+                picked={picked}
               />
+              {picked >= 0 && garment && (
+                <div className="overlay pick-card" role="status">
+                  <button className="knit-close" onClick={() => setPicked(-1)} aria-label="Close">×</button>
+                  <strong>{pickedSky?.constellation ?? (pickedSky ? "Between the constellations" : "Ribbing: no sky")}</strong>
+                  <span className="quiet">
+                    {PIECE_NAMES[garment.rounds[garment.round[picked]].piece]}, round {roundNumber(garment, garment.round[picked])}, stitch{" "}
+                    {picked - garment.rounds[garment.round[picked]].start + 1}
+                    {pickedSky && ` · looking out at ${pickedSky.at}`}
+                  </span>
+                </div>
+              )}
               <div className="overlay top-left">
                 <div className="segmented small" role="group" aria-label="Dragging turns">
                   <span className="segmented-label">Drag turns</span>
@@ -225,11 +274,13 @@ export function App() {
             <Chart
               garment={garment}
               yarn={sky.yarn}
-              beads={sky.beads}
-              embroidery={embroidery?.paths ?? noLines}
+              beads={testSphere ? noBeads : sky.beads}
+              embroidery={embroidery?.stretches ?? noLines}
               night={design.night}
               milky={design.milky}
               thread={design.thread}
+              colours={testHex}
+              constellationOf={constellationOf}
               progressKey={`jumpers.knitting.${key}`}
             />
           )}
@@ -279,12 +330,13 @@ export function App() {
 
           <section className="block">
             <h2><span className="step">3</span>Sky</h2>
-            <SkyGlobe rotation={design.rotation} mirrored={design.mirrored} night={design.night} milky={design.milky} onTurn={turn} />
+            <SkyGlobe rotation={design.rotation} mirrored={design.mirrored} night={design.night} milky={design.milky} testSphere={design.testSphere} onTurn={turn} />
             <p className="note">Drag either disc, or the jumper itself, to turn the sky inside it.</p>
+            <SkyFromPlace source={design.source} rotation={design.rotation} onSource={(source) => update({ source })} onRotation={setRotation} />
             <ul className="presets">
               {presets.map((p) => (
                 <li key={p.id}>
-                  <button className="preset" aria-pressed={activePreset?.id === p.id} onClick={() => update({ rotation: p.matrix })}>
+                  <button className="preset" aria-pressed={activePreset?.id === p.id} onClick={() => update({ rotation: p.matrix, source: undefined })}>
                     <span className="preset-name">{p.name}</span>
                     <span className="preset-note">{p.note}</span>
                   </button>
@@ -295,6 +347,11 @@ export function App() {
               <input type="checkbox" checked={design.mirrored} onChange={(e) => update({ mirrored: e.target.checked })} />
               As seen from Earth
               <span className="check-note">Constellations read as they do overhead, not reversed as on a celestial globe.</span>
+            </label>
+            <label className="check">
+              <input type="checkbox" checked={design.testSphere} onChange={(e) => update({ testSphere: e.target.checked })} />
+              Test sphere
+              <span className="check-note">To see how the sky is laid on the jumper: a marked, coloured sphere in its place. For looking only; the pattern keeps the sky.</span>
             </label>
             <h3>Cast from</h3>
             <div className="segmented wide" role="group" aria-label="Projection">

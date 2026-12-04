@@ -4,6 +4,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { Garment } from "../garment/garment";
 import { Mannequin } from "../assets";
 import { Bead } from "../sky/chart";
+import { Stretch } from "../sky/embroidery";
 import { Vector } from "../sky/rotation";
 import { Frames, Knitting, buildKnitting } from "./knitting";
 
@@ -20,17 +21,23 @@ interface Props {
   frames: Frames;
   yarn: Uint8Array;
   beads: Bead[];
-  /** The constellations' lines, as runs of stitches; none if they are not embroidered. */
-  embroidery: number[][];
+  /** The constellations' lines; none if they are not embroidered. */
+  embroidery: Stretch[];
   thread: string;
   night: string;
   milky: string;
+  /** In place of the yarns, a colour for each stitch: the test sphere. */
+  colours?: Float32Array;
   mannequin?: Mannequin;
   showBody: boolean;
   drag: DragMode;
   /** The sky turned about an axis in the jumper's frame, by an angle in radians, as content on the jumper moves. */
   onTurn: (axis: Vector, angle: number) => void;
   onDragging?: (dragging: boolean) => void;
+  /** A stitch tapped or clicked, or -1 for none. */
+  onPick?: (s: number) => void;
+  /** The stitch to ring. */
+  picked?: number;
 }
 
 interface World {
@@ -129,6 +136,23 @@ export function Stage(props: Props) {
       latest.current.onDragging?.(false);
     };
     const canvas = renderer.domElement;
+    // A tap or click, not a drag, picks the stitch under it.
+    let press: { x: number; y: number; at: number } | null = null;
+    const pressDown = (e: PointerEvent) => { press = e.isPrimary ? { x: e.clientX, y: e.clientY, at: performance.now() } : null; };
+    const pressUp = (e: PointerEvent) => {
+      if (!press || !e.isPrimary) return;
+      const { x, y, at } = press;
+      press = null;
+      if (Math.hypot(e.clientX - x, e.clientY - y) > 5 || performance.now() - at > 600) return;
+      const knitting = world.current?.knitting;
+      if (!knitting || !latest.current.onPick) return;
+      const box = canvas.getBoundingClientRect();
+      const ray = new THREE.Raycaster();
+      ray.setFromCamera(new THREE.Vector2(((e.clientX - box.left) / box.width) * 2 - 1, -((e.clientY - box.top) / box.height) * 2 + 1), camera);
+      latest.current.onPick(knitting.pick(ray));
+    };
+    canvas.addEventListener("pointerdown", pressDown);
+    canvas.addEventListener("pointerup", pressUp);
     canvas.addEventListener("pointerdown", down);
     canvas.addEventListener("pointermove", move);
     canvas.addEventListener("pointerup", up);
@@ -137,6 +161,8 @@ export function Stage(props: Props) {
     return () => {
       observer.disconnect();
       cancelAnimationFrame(frame);
+      canvas.removeEventListener("pointerdown", pressDown);
+      canvas.removeEventListener("pointerup", pressUp);
       canvas.removeEventListener("pointerdown", down);
       canvas.removeEventListener("pointermove", move);
       canvas.removeEventListener("pointerup", up);
@@ -173,8 +199,9 @@ export function Stage(props: Props) {
     const knitting = buildKnitting(props.garment, props.positions, props.frames);
     w.knitting = knitting;
     w.scene.add(knitting.group);
-    const { yarn, night, milky, beads, embroidery, thread } = latest.current;
-    knitting.colour(yarn, night, milky);
+    const { yarn, night, milky, colours, beads, embroidery, thread, picked } = latest.current;
+    knitting.colour(yarn, night, milky, colours);
+    knitting.mark(picked ?? -1);
     knitting.beads(beads);
     knitting.embroidery(embroidery, thread);
     w.render();
@@ -182,9 +209,9 @@ export function Stage(props: Props) {
 
   useEffect(() => {
     const w = world.current!;
-    w.knitting?.colour(props.yarn, props.night, props.milky);
+    w.knitting?.colour(props.yarn, props.night, props.milky, props.colours);
     w.render();
-  }, [props.yarn, props.night, props.milky]);
+  }, [props.yarn, props.night, props.milky, props.colours]);
 
   useEffect(() => {
     const w = world.current!;
@@ -197,6 +224,12 @@ export function Stage(props: Props) {
     w.knitting?.embroidery(props.embroidery, props.thread);
     w.render();
   }, [props.embroidery, props.thread]);
+
+  useEffect(() => {
+    const w = world.current!;
+    w.knitting?.mark(props.picked ?? -1);
+    w.render();
+  }, [props.picked]);
 
   // The body under it.
   useEffect(() => {

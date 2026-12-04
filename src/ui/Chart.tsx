@@ -3,13 +3,19 @@ import { Garment, Piece, Stitch } from "../garment/garment";
 import { CHART_VIEWS, ChartViewId, layOutView } from "../pattern/layout";
 import { PIECE_NAMES, STITCH_WORDS, Step, beadWords, notesAfter, notesBefore, roundNumber, stepsFrom } from "../pattern/instructions";
 import { BEAD_SIZES, BEAD_TONES, Bead } from "../sky/chart";
-import { ChartScene, Geometry, cellAt, chartSize, geometryFor, inkOn, paint, rowsOf, stitchAt } from "./chart/paint";
+import { Stretch } from "../sky/embroidery";
+import { ChartScene, Geometry, cellAt, chartSize, embroideryLines, geometryFor, inkOn, paint, rowsOf, rowsWithin, stitchAt } from "./chart/paint";
+import { ColumnWindow, everyColumn } from "./chart/columns";
 
 /*
  * The chart a knitter knits from, after Sweat Shop's: the whole jumper on
  * one chart, the yoke and above it the body and both sleeves side by side,
  * every stitch over the stitch it was knitted into - or each piece on its
  * own. Read from the foot up, and each row from right to left.
+ *
+ * As in Sweat Shop, the chart closes up as it scrolls: the columns no row in
+ * view has a stitch in, between stitches that touch in the knitting, give
+ * up their room, so the stitches on the needles stand side by side.
  *
  * Under it, the knitting: where you are, what to do next and how many of it,
  * the chart following along and veiling what is done.
@@ -19,10 +25,14 @@ interface Props {
   garment: Garment;
   yarn: Uint8Array;
   beads: Bead[];
-  embroidery: number[][];
+  embroidery: Stretch[];
+  /** The constellation a stitch looks out at, if any. */
+  constellationOf?: (s: number) => string | undefined;
   night: string;
   milky: string;
   thread: string;
+  /** In place of the yarns, a colour for each stitch: the test sphere. */
+  colours?: string[];
   /** Where this jumper's knitting is kept: one place for each yoke and size. */
   progressKey: string;
 }
@@ -56,7 +66,7 @@ const readProgress = (key: string) => {
 };
 
 export function Chart(props: Props) {
-  const { garment: g, yarn, beads, embroidery, night, milky, thread, progressKey } = props;
+  const { garment: g, yarn, beads, embroidery, night, milky, thread, progressKey, colours } = props;
   const ROOM = useRoom();
   const [view, setView] = useState<ChartViewId>("whole");
   const [zoom, setZoom] = useState(4);
@@ -73,23 +83,74 @@ export function Chart(props: Props) {
   const rows = useMemo(() => rowsOf(g, layout), [g, layout]);
   const beadAt = useMemo(() => new Map(beads.map((b) => [b.stitch, b])), [beads]);
   const scene: ChartScene = useMemo(
-    () => ({ g, layout, rows, yarn, beadAt, embroidery, night, milky, thread }),
-    [g, layout, rows, yarn, beadAt, embroidery, night, milky, thread],
+    () => ({ g, layout, rows, yarn, beadAt, embroidery, night, milky, thread, colours }),
+    [g, layout, rows, yarn, beadAt, embroidery, night, milky, thread, colours],
   );
   const geo: Geometry = useMemo(() => geometryFor(g, ZOOMS[zoom]), [g, zoom]);
-  const size = useMemo(() => chartSize(scene, geo), [scene, geo]);
+  const lines = useMemo(() => embroideryLines(scene), [scene]);
+
+  // ---- which columns take room, for the rows in view
+  const columnWindow = useMemo(() => {
+    const round = g.round, rounds = g.rounds;
+    const joined = (a: number, b: number) => {
+      if (round[a] !== round[b]) return false;
+      const r = rounds[round[a]];
+      return Math.abs(a - b) === 1 || Math.abs(a - b) === r.length - 1;
+    };
+    return new ColumnWindow(rows, layout.column, layout.columns, joined);
+  }, [g, rows, layout]);
+  const [map, setMap] = useState(() => columnWindow.map);
+  useEffect(() => setMap(columnWindow.map), [columnWindow]);
+  const size = useMemo(() => chartSize(scene, geo, map), [scene, geo, map]);
 
   // ---- painting what is in view
   const scroller = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const marks = { next: knitting ? next : -1, done: knitting || next > 0 ? next : 0, selected };
-  const latest = useRef({ scene, geo, size, marks });
-  latest.current = { scene, geo, size, marks };
+  const latest = useRef({ scene, geo, size, marks, map, lines });
+  latest.current = { scene, geo, size, marks, map, lines };
+  const spacer = useRef<HTMLDivElement>(null);
   const frame = useRef(0);
   const offset = useCallback(() => {
     const el = scroller.current!;
     return { x: Math.max(0, (el.clientWidth - latest.current.size.width) / 2), y: Math.max(0, (el.clientHeight - latest.current.size.height) / 2) };
   }, []);
+
+  /**
+   * Brings the column window to the rows between these heights on the chart,
+   * and where that opens or closes columns, keeps the column at the middle of
+   * the view where it is on the screen. Says whether anything moved.
+   */
+  const reach = useCallback((y0: number, y1: number) => {
+    const el = scroller.current;
+    if (!el) return false;
+    const { scene: sc, geo: ge, map: was } = latest.current;
+    const [first, last] = rowsWithin(sc, ge, y0, y1);
+    if (!columnWindow.moveTo(first, last)) return false;
+    const now = columnWindow.map;
+    // The column at the middle of the view, and how far into it the middle falls.
+    const o = offset();
+    const mid = el.scrollLeft - o.x + el.clientWidth / 2 - ge.margin;
+    const k = Math.max(0, Math.min(was.showing - 1, Math.floor(mid / ge.cw)));
+    const into = mid - k * ge.cw;
+    const anchor = was.order[k];
+    const width = Math.ceil(2 * ge.margin + now.showing * ge.cw + ge.gutter);
+    latest.current.map = now;
+    latest.current.size = { ...latest.current.size, width };
+    if (spacer.current) spacer.current.style.width = `${width}px`;
+    // A map from another chart's columns has nothing to keep in place.
+    if (anchor !== undefined && was.leftOf.length === now.leftOf.length) {
+      el.scrollLeft = ge.margin + now.leftOf[anchor] * ge.cw + into + offset().x - el.clientWidth / 2;
+    }
+    setMap(now);
+    return true;
+  }, [columnWindow, offset]);
+  const reachView = useCallback(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const o = offset();
+    reach(el.scrollTop - o.y, el.scrollTop - o.y + el.clientHeight);
+  }, [reach, offset]);
   const draw = useCallback(() => {
     if (frame.current) return;
     frame.current = requestAnimationFrame(() => {
@@ -109,11 +170,13 @@ export function Chart(props: Props) {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.fillStyle = "#efece6";
       ctx.fillRect(0, 0, c.width, c.height);
-      const { scene: sc, geo: ge, marks: mk } = latest.current;
-      paint(ctx, sc, ge, { x: el.scrollLeft - o.x, y: el.scrollTop - o.y, width: w, height: h }, ratio, mk);
+      const { scene: sc, geo: ge, marks: mk, map: mp, lines: ln } = latest.current;
+      paint(ctx, sc, ge, mp, { x: el.scrollLeft - o.x, y: el.scrollTop - o.y, width: w, height: h }, ratio, mk, ln);
     });
   }, [offset]);
-  useEffect(draw, [draw, scene, geo, size, next, knitting, selected]);
+  const scrolled = useCallback(() => { reachView(); draw(); }, [reachView, draw]);
+  useEffect(draw, [draw, scene, geo, size, next, knitting, selected, lines]);
+  useEffect(() => { reachView(); draw(); }, [reachView, draw, geo]);
   useEffect(() => {
     const el = scroller.current!;
     const observer = new ResizeObserver(draw);
@@ -125,15 +188,22 @@ export function Chart(props: Props) {
   const show = useCallback((s: number, centred: boolean) => {
     const el = scroller.current;
     if (!el || s < 0 || !layout.row[s]) return;
-    const { x, y } = cellAt(scene, geo, s);
-    const o = offset();
-    const cx = x + o.x + geo.cw / 2, cy = y + o.y + geo.ch / 2;
+    // Where it goes down the chart does not depend on the columns; across does, so open them for the rows it brings into view first.
+    const { y } = cellAt(scene, geo, latest.current.map, s);
+    let o = offset();
+    const cy = y + o.y + geo.ch / 2;
+    let top = el.scrollTop;
     const pad = Math.min(160, el.clientWidth / 4);
-    let left = el.scrollLeft, top = el.scrollTop;
-    if (centred || cx < left + pad || cx > left + el.clientWidth - pad) left = cx - el.clientWidth / 2;
     if (centred || cy < top + pad || cy > top + el.clientHeight - ROOM - 40) top = cy - (el.clientHeight - ROOM) / 2;
+    top = Math.max(0, top);
+    reach(top - o.y, top - o.y + el.clientHeight);
+    const x = cellAt(scene, geo, latest.current.map, s).x;
+    o = offset();
+    const cx = x + o.x + geo.cw / 2;
+    let left = el.scrollLeft;
+    if (centred || cx < left + pad || cx > left + el.clientWidth - pad) left = cx - el.clientWidth / 2;
     el.scrollTo({ left, top });
-  }, [layout, scene, geo, offset, ROOM]);
+  }, [layout, scene, geo, offset, ROOM, reach]);
 
   // A new chart opens where the work is: at the stitch to knit next, or where the knitting starts, at the foot on the right.
   const opened = useRef("");
@@ -154,7 +224,7 @@ export function Chart(props: Props) {
     const el = scroller.current!;
     const box = el.getBoundingClientRect();
     const o = offset();
-    const s = stitchAt(scene, geo, e.clientX - box.left + el.scrollLeft - o.x, e.clientY - box.top + el.scrollTop - o.y);
+    const s = stitchAt(scene, geo, latest.current.map, e.clientX - box.left + el.scrollLeft - o.x, e.clientY - box.top + el.scrollTop - o.y);
     setSelected(s === selected ? -1 : s);
   };
 
@@ -190,11 +260,12 @@ export function Chart(props: Props) {
 
   const download = () => {
     const big = geometryFor(g, 12);
-    const whole = chartSize(scene, big);
+    const every = everyColumn(layout.columns);
+    const whole = chartSize(scene, big, every);
     const c = document.createElement("canvas");
     c.width = whole.width;
     c.height = whole.height;
-    paint(c.getContext("2d")!, scene, big, { x: 0, y: 0, ...whole }, 1, { next: -1, done: 0, selected: -1 });
+    paint(c.getContext("2d")!, scene, big, every, { x: 0, y: 0, ...whole }, 1, { next: -1, done: 0, selected: -1 }, lines);
     c.toBlob((blob) => {
       if (!blob) return;
       const a = document.createElement("a");
@@ -228,15 +299,15 @@ export function Chart(props: Props) {
       </div>
 
       <div className="chart-frame">
-        <div className="chart-scroll" ref={scroller} onScroll={draw} onClick={pick}>
+        <div className="chart-scroll" ref={scroller} onScroll={scrolled} onClick={pick}>
           {/* Room under the chart for its foot to come up clear of the knitting. */}
-          <div style={{ width: size.width, height: size.height + ROOM }} />
+          <div ref={spacer} style={{ width: size.width, height: size.height + ROOM }} />
         </div>
         <canvas ref={canvas} className="chart-canvas" aria-label={`The chart: ${CHART_VIEWS.find((v) => v.id === view)!.name.toLowerCase()}`} />
 
         {selected >= 0 && !knitting && (
           <div className="chart-pick">
-            <StitchCard g={g} s={selected} yarn={yarn} beadAt={beadAt} where={where(selected)} yarnName={yarnName} yarnHex={yarnHex} />
+            <StitchCard g={g} s={selected} yarn={yarn} beadAt={beadAt} where={where(selected)} yarnName={yarnName} yarnHex={yarnHex} constellation={props.constellationOf?.(selected)} />
             <div className="chart-pick-actions">
               <button className="button" onClick={() => { go(selected); setKnitting(true); setSelected(-1); }}>Knit from here</button>
               <button className="link" onClick={() => setSelected(-1)}>Close</button>
@@ -372,7 +443,7 @@ function KnitPanel(p: {
   );
 }
 
-function StitchCard(p: { g: Garment; s: number; yarn: Uint8Array; beadAt: Map<number, Bead>; where: Where; yarnName: (y: number) => string; yarnHex: (y: number) => string }) {
+function StitchCard(p: { g: Garment; s: number; yarn: Uint8Array; beadAt: Map<number, Bead>; where: Where; yarnName: (y: number) => string; yarnHex: (y: number) => string; constellation?: string }) {
   const { g, s, where } = p;
   const bead = p.beadAt.get(s);
   return (
@@ -383,6 +454,7 @@ function StitchCard(p: { g: Garment; s: number; yarn: Uint8Array; beadAt: Map<nu
         <span className="quiet">
           {STITCH_WORDS[g.stitch[s]].long} in {p.yarnName(p.yarn[s])}.{bead && ` A bead: ${beadWords(bead)}.`}
         </span>
+        {p.constellation && <span className="stitch-sky">In {p.constellation}</span>}
       </div>
     </div>
   );

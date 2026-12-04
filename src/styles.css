@@ -321,3 +321,43 @@ button { cursor: pointer; }
   .rounds li { grid-template-columns: 1fr auto; }
   .rounds .round-text { grid-column: 1 / -1; grid-row: 2; }
 }
+
+/* The test sphere's key. */
+.globe-legend { margin: 10px 0 0; }
+.globe-legend canvas { display: block; border-radius: 4px; }
+.globe-legend figcaption { text-transform: none; letter-spacing: 0; display: flex; justify-content: space-between; width: 264px; font-size: 11px; color: var(--quiet, #6d6961); margin-top: 2px; }
+.globe-legend .note { margin-top: 6px; }
+.stitch-sky { display: block; margin-top: 2px; font-weight: 600; }
+
+/* The stitch tapped on the jumper, and the constellation it looks out at. */
+.pick-card {
+  bottom: 96px; left: 16px; max-width: 340px; padding: 10px 40px 10px 14px; border-radius: 12px;
+  background: rgba(255, 255, 255, 0.86); backdrop-filter: blur(8px); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
+  display: grid; gap: 2px;
+}
+.pick-card strong { font-size: 16px; }
+.pick-card .quiet { font-size: 12.5px; color: var(--ink-soft); }
+
+/* The sky over a place, at a time. */
+.from-place { display: grid; gap: 10px; margin-top: 14px; padding: 12px; border-radius: 12px; background: var(--card); border: 1px solid var(--paper-deep); }
+.from-place:has(> .button:only-child) { padding: 0; background: none; border: 0; }
+.from-place > .button:only-child { width: 100%; }
+.from-place-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 13.5px; }
+.from-place-row { display: flex; gap: 8px; align-items: end; }
+.from-place-row label, .from-place-field, .place-search label { display: grid; gap: 4px; font-size: 12.5px; color: var(--ink-soft); min-width: 0; }
+.from-place-row label { flex: 1; }
+.from-place input, .from-place select {
+  font: inherit; font-size: 13.5px; color: var(--ink); padding: 6px 8px; border: 1px solid var(--paper-deep); border-radius: 8px; background: #fff; min-width: 0; width: 100%;
+}
+.from-place .button.small { padding: 6px 10px; font-size: 12.5px; white-space: nowrap; }
+.from-place .note { margin: 0; }
+.from-place .credit { font-size: 11.5px; color: var(--ink-faint); }
+.place-search { position: relative; }
+.place-results {
+  position: absolute; z-index: 5; left: 0; right: 0; top: 100%; margin: 4px 0 0; padding: 4px; list-style: none;
+  background: #fff; border: 1px solid var(--paper-deep); border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12); max-height: 280px; overflow: auto;
+}
+.place-option { display: flex; justify-content: space-between; gap: 10px; padding: 6px 8px; border-radius: 6px; font-size: 13px; cursor: pointer; }
+.place-option-active { background: var(--paper); }
+.place-option-region { color: var(--ink-soft); font-size: 12px; text-align: right; }
+.place-empty { padding: 6px 8px; font-size: 12.5px; color: var(--ink-soft); }

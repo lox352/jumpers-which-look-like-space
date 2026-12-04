@@ -1,12 +1,18 @@
 import { Garment, Stitch } from "../../garment/garment";
 import { ChartLayout } from "../../pattern/layout";
 import { BEAD_TONES, Bead } from "../../sky/chart";
+import { Stretch } from "../../sky/embroidery";
+import { ColumnMap } from "./columns";
 
 /*
  * The chart painted a piece at a time onto a canvas, as Sweat Shop's is:
  * only the rows and stitches that reach into the region asked for are
  * visited, so a frame of scrolling costs what is on screen, whatever the
  * size of the jumper.
+ *
+ * Only the columns taking room for the rows in view are drawn (see
+ * columns.ts): where columns are closed up between two stitches that touch,
+ * a dashed line says so.
  *
  * The layers, in order: the ground where the chart has no stitch, each
  * stitch in its yarn, the rules between cells, the stitch's mark, its bead,
@@ -21,8 +27,10 @@ export interface ChartScene {
   rows: Int32Array[];
   yarn: Uint8Array;
   beadAt: Map<number, Bead>;
-  /** The embroidery's runs, as stitch ids. */
-  embroidery: number[][];
+  /** In place of the yarns, a colour for each stitch: the test sphere. */
+  colours?: string[];
+  /** The embroidery: straight lines from star to star. */
+  embroidery: Stretch[];
   night: string;
   milky: string;
   thread: string;
@@ -44,16 +52,62 @@ export const geometryFor = (g: Garment, cw: number): Geometry => ({
   gutter: Math.max(30, cw * 3.2),
 });
 
-export const chartSize = (scene: ChartScene, geo: Geometry) => ({
-  width: Math.ceil(2 * geo.margin + scene.layout.columns * geo.cw + geo.gutter),
+export const chartSize = (scene: ChartScene, geo: Geometry, map: ColumnMap) => ({
+  width: Math.ceil(2 * geo.margin + map.showing * geo.cw + geo.gutter),
   height: Math.ceil(2 * geo.margin + scene.layout.rows * geo.ch),
 });
 
-/** A cell's left and top edges on the chart: column 1 at the right, row 1 at the foot. */
-export const cellAt = (scene: ChartScene, geo: Geometry, s: number) => ({
-  x: geo.margin + (scene.layout.columns - scene.layout.column[s]) * geo.cw,
+/**
+ * A cell's left and top edges on the chart: column 1 at the right, row 1 at
+ * the foot, and only the columns taking room counted across. A column closed
+ * up stands at the edge it would open from.
+ */
+export const cellAt = (scene: ChartScene, geo: Geometry, map: ColumnMap, s: number) => ({
+  x: geo.margin + map.leftOf[Math.round(scene.layout.column[s])] * geo.cw,
   y: geo.margin + (scene.layout.rows - scene.layout.row[s]) * geo.ch,
 });
+
+/** The rows, first and last, any part of which is between these heights down the chart. */
+export const rowsWithin = (scene: ChartScene, geo: Geometry, y0: number, y1: number): [number, number] => {
+  const { rows } = scene.layout;
+  return [
+    Math.max(1, rows - Math.floor((y1 - geo.margin) / geo.ch)),
+    Math.min(rows, rows - Math.floor((y0 - geo.margin) / geo.ch)),
+  ];
+};
+
+/** The stitch under a point on the chart, or -1. */
+export const stitchAt = (scene: ChartScene, geo: Geometry, map: ColumnMap, x: number, y: number) => {
+  const { layout } = scene;
+  const r = layout.rows - Math.floor((y - geo.margin) / geo.ch);
+  const k = Math.floor((x - geo.margin) / geo.cw);
+  if (r < 1 || r > layout.rows || k < 0 || k >= map.showing) return -1;
+  const c = map.order[k];
+  for (const s of scene.rows[r]) if (Math.round(layout.column[s]) === c) return s;
+  return -1;
+};
+
+/**
+ * The embroidery's straight lines on this chart: each stretch's ends, in as
+ * many pieces as the chart has it in - none where it is not on this chart,
+ * and two where it crosses from one piece to another.
+ */
+export const embroideryLines = (scene: ChartScene): [number, number][] => {
+  const { layout } = scene;
+  const lines: [number, number][] = [];
+  for (const { stitches } of scene.embroidery) {
+    let from = -1;
+    const close = (to: number) => { if (from >= 0 && to !== from) lines.push([from, to]); from = -1; };
+    for (let k = 0; k < stitches.length; k++) {
+      const s = stitches[k], prev = stitches[k - 1];
+      if (!layout.row[s]) { close(prev); continue; }
+      if (from >= 0 && (Math.abs(layout.row[prev] - layout.row[s]) > 2 || Math.abs(layout.column[prev] - layout.column[s]) > 2.5)) close(prev);
+      if (from < 0) from = s;
+    }
+    close(stitches[stitches.length - 1]);
+  }
+  return lines;
+};
 
 export const rowsOf = (g: Garment, layout: ChartLayout): Int32Array[] => {
   const counts = new Int32Array(layout.rows + 2);
@@ -66,16 +120,6 @@ export const rowsOf = (g: Garment, layout: ChartLayout): Int32Array[] => {
   }
   for (const row of rows) row.sort((a, b) => layout.column[a] - layout.column[b]);
   return rows;
-};
-
-/** The stitch under a point on the chart, or -1. */
-export const stitchAt = (scene: ChartScene, geo: Geometry, x: number, y: number) => {
-  const { layout } = scene;
-  const r = layout.rows - Math.floor((y - geo.margin) / geo.ch);
-  if (r < 1 || r > layout.rows) return -1;
-  const c = layout.columns - (x - geo.margin) / geo.cw + 0.5;
-  for (const s of scene.rows[r]) if (Math.abs(layout.column[s] - c) <= 0.5) return s;
-  return -1;
 };
 
 const luminance = (hex: string) => {
@@ -91,6 +135,8 @@ export const COLOURS = {
   heavy: "rgba(0, 0, 0, 0.62)",
   numbers: "#6d6961",
   accent: "#3242ff",
+  /** Where columns are closed up between two stitches that touch. */
+  closed: "rgba(50, 66, 255, 0.6)",
   ink: "#15151a",
 };
 
@@ -164,32 +210,37 @@ export const paint = (
   ctx: CanvasRenderingContext2D,
   scene: ChartScene,
   geo: Geometry,
+  map: ColumnMap,
   view: { x: number; y: number; width: number; height: number },
   ratio: number,
   marks: Marks,
+  lines: [number, number][],
 ) => {
   const { layout, g } = scene;
   const { cw, ch, margin } = geo;
+  const at = (s: number) => cellAt(scene, geo, map, s);
   ctx.setTransform(ratio, 0, 0, ratio, -view.x * ratio, -view.y * ratio);
   ctx.fillStyle = COLOURS.paper;
   ctx.fillRect(view.x, view.y, view.width, view.height);
-  const width = layout.columns * cw, height = layout.rows * ch;
+  const width = map.showing * cw, height = layout.rows * ch;
   ctx.fillStyle = COLOURS.ground;
   ctx.fillRect(margin, margin, width, height);
 
-  const firstRow = Math.max(1, layout.rows - Math.floor((view.y + view.height - margin) / ch));
-  const lastRow = Math.min(layout.rows, layout.rows - Math.floor((view.y - margin) / ch));
-  const fromColumn = layout.columns - (view.x + view.width - margin) / cw - 1;
-  const toColumn = layout.columns - (view.x - margin) / cw + 1;
-  const visible = (s: number) => layout.column[s] >= fromColumn && layout.column[s] <= toColumn;
+  const [firstRow, lastRow] = rowsWithin(scene, geo, view.y, view.y + view.height);
+  const top = margin + (layout.rows - lastRow) * ch, bottom = margin + (layout.rows - firstRow + 1) * ch;
+  const k0 = Math.max(0, Math.floor((view.x - margin) / cw)), k1 = Math.min(map.showing, Math.ceil((view.x + view.width - margin) / cw));
+  const visible = (s: number) => {
+    const k = map.leftOf[Math.round(layout.column[s])];
+    return k >= k0 - 1 && k <= k1;
+  };
   const yarns = [scene.night, scene.milky];
 
   // The stitches in their yarns.
   for (let r = firstRow; r <= lastRow; r++) {
     for (const s of scene.rows[r]) {
       if (!visible(s)) continue;
-      const { x, y } = cellAt(scene, geo, s);
-      ctx.fillStyle = yarns[scene.yarn[s]];
+      const { x, y } = at(s);
+      ctx.fillStyle = scene.colours ? scene.colours[s] : yarns[scene.yarn[s]];
       ctx.fillRect(x, y, cw + 0.5, ch + 0.5);
     }
   }
@@ -197,15 +248,13 @@ export const paint = (
   // The rules between cells, every tenth heavier, counted from the chart's right and foot.
   if (cw >= 5) {
     ctx.lineWidth = 1 / ratio;
-    const c0 = Math.max(0, Math.floor(fromColumn)), c1 = Math.min(layout.columns, Math.ceil(toColumn));
     for (const heavy of [false, true]) {
       ctx.strokeStyle = heavy ? COLOURS.heavy : COLOURS.rule;
       ctx.beginPath();
-      for (let c = c0; c <= c1; c++) {
-        if ((c % 10 === 0) !== heavy) continue;
-        const x = margin + (layout.columns - c) * cw;
-        ctx.moveTo(x, margin + (layout.rows - lastRow) * ch);
-        ctx.lineTo(x, margin + (layout.rows - firstRow + 1) * ch);
+      for (let k = k0; k <= k1; k++) {
+        if (((map.showing - k) % 10 === 0) !== heavy) continue;
+        ctx.moveTo(margin + k * cw, top);
+        ctx.lineTo(margin + k * cw, bottom);
       }
       for (let r = firstRow - 1; r <= lastRow; r++) {
         if ((r % 10 === 0) !== heavy) continue;
@@ -216,6 +265,18 @@ export const paint = (
       ctx.stroke();
     }
   }
+  // Where columns are closed up.
+  ctx.strokeStyle = COLOURS.closed;
+  ctx.lineWidth = Math.max(1.5, cw * 0.14);
+  ctx.setLineDash([Math.max(2, ch * 0.5), Math.max(2, ch * 0.5)]);
+  ctx.beginPath();
+  for (let k = Math.max(1, k0); k <= Math.min(map.showing - 1, k1); k++) {
+    if (map.order[k - 1] - map.order[k] <= 1) continue;
+    ctx.moveTo(margin + k * cw, top);
+    ctx.lineTo(margin + k * cw, bottom);
+  }
+  ctx.stroke();
+  ctx.setLineDash([]);
 
   // Marks and beads.
   if (cw >= 7) {
@@ -225,8 +286,8 @@ export const paint = (
     for (let r = firstRow; r <= lastRow; r++) {
       for (const s of scene.rows[r]) {
         if (g.stitch[s] === Stitch.Knit || !visible(s)) continue;
-        const { x, y } = cellAt(scene, geo, s);
-        const ink = inkOn(yarns[scene.yarn[s]]);
+        const { x, y } = at(s);
+        const ink = inkOn(scene.colours ? scene.colours[s] : yarns[scene.yarn[s]]);
         ctx.strokeStyle = ink;
         ctx.fillStyle = ink;
         mark(ctx, g.stitch[s], x, y, cw, ch);
@@ -237,10 +298,9 @@ export const paint = (
     for (const s of scene.rows[r]) {
       const bead = scene.beadAt.get(s);
       if (!bead || !visible(s)) continue;
-      const { x, y } = cellAt(scene, geo, s);
-      const radius = Math.max(1.2, Math.min(cw, ch) * BEAD_RADIUS[bead.size]);
+      const { x, y } = at(s);
       ctx.beginPath();
-      ctx.arc(x + cw / 2, y + ch / 2, radius, 0, Math.PI * 2);
+      ctx.arc(x + cw / 2, y + ch / 2, Math.max(1.2, Math.min(cw, ch) * BEAD_RADIUS[bead.size]), 0, Math.PI * 2);
       ctx.fillStyle = BEAD_TONES[bead.tone].colour;
       ctx.fill();
       if (cw >= 5) {
@@ -251,31 +311,20 @@ export const paint = (
     }
   }
 
-  // The embroidery: a line through the middles of the stitches it covers, broken where the chart is.
-  if (scene.embroidery.length) {
-    const centre = (s: number) => {
-      const { x, y } = cellAt(scene, geo, s);
+  // The embroidery: straight from star to star.
+  if (lines.length) {
+    const centre = (s: number): [number, number] => {
+      const { x, y } = at(s);
       return [x + cw / 2, y + ch / 2];
     };
     for (const [colour, w] of [["rgba(0, 0, 0, 0.55)", Math.max(2.2, cw * 0.36)], [scene.thread, Math.max(1.2, cw * 0.2)]] as const) {
       ctx.strokeStyle = colour;
       ctx.lineWidth = w;
       ctx.lineCap = "round";
-      ctx.lineJoin = "round";
       ctx.beginPath();
-      for (const path of scene.embroidery) {
-        let pen = false;
-        for (let k = 0; k < path.length; k++) {
-          const s = path[k];
-          if (!layout.row[s]) { pen = false; continue; }
-          const [x, y] = centre(s);
-          const prev = k > 0 ? path[k - 1] : -1;
-          const joined = pen && prev >= 0 && layout.row[prev] &&
-            Math.abs(layout.row[prev] - layout.row[s]) <= 2 && Math.abs(layout.column[prev] - layout.column[s]) <= 2.5;
-          if (joined) ctx.lineTo(x, y);
-          else ctx.moveTo(x, y);
-          pen = true;
-        }
+      for (const [a, b] of lines) {
+        ctx.moveTo(...centre(a));
+        ctx.lineTo(...centre(b));
       }
       ctx.stroke();
     }
@@ -287,7 +336,7 @@ export const paint = (
     for (let r = firstRow; r <= lastRow; r++) {
       for (const s of scene.rows[r]) {
         if (s >= marks.done || !visible(s)) continue;
-        const { x, y } = cellAt(scene, geo, s);
+        const { x, y } = at(s);
         ctx.fillRect(x, y, cw + 0.5, ch + 0.5);
       }
     }
@@ -295,7 +344,7 @@ export const paint = (
 
   const outline = (s: number, colour: string, dashed: boolean) => {
     if (s < 0 || !layout.row[s]) return;
-    const { x, y } = cellAt(scene, geo, s);
+    const { x, y } = at(s);
     ctx.setLineDash(dashed ? [3, 2] : []);
     ctx.lineWidth = 2.5;
     ctx.strokeStyle = "#ffffff";
@@ -310,8 +359,7 @@ export const paint = (
 
   // The round numbers, down the right-hand edge.
   const every = ch >= 11 ? 1 : ch >= 4 ? 5 : 10;
-  const size = Math.min(12, Math.max(9, ch * 0.8));
-  ctx.font = `${size}px "Instrument Sans Variable", system-ui, sans-serif`;
+  ctx.font = `${Math.min(12, Math.max(9, ch * 0.8))}px "Instrument Sans Variable", system-ui, sans-serif`;
   ctx.fillStyle = COLOURS.numbers;
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";

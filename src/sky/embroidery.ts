@@ -6,15 +6,16 @@ import { Matrix, apply, mirrorOf, multiply, transpose } from "./rotation";
 
 /*
  * The constellations' stick figures, embroidered over the knitting once it
- * is done: a line of chain stitch from star to star, through the stitches
- * that show the sky along the way.
+ * is done: a straight line of chain stitch from each star to the next.
  *
  * Each line of a figure is followed along its great circle, a fraction of a
  * stitch at a time, and every step put on the stitch that looks nearest it,
- * as the stars are. Where the sky leaves the knitting - into the neck, past
- * a hem or a cuff, or round under an arm, where the next stitch is not the
- * stitch beside this one - the thread is fastened off, and starts again
- * where the line comes back.
+ * as the stars are. That says where the line lies on the knitting, and
+ * where it leaves it: into the neck, past a hem or a cuff, or round under an
+ * arm, where the next stitch is not the stitch beside this one. There the
+ * thread is fastened off, and starts again where the line comes back. What
+ * is embroidered is straight: from a star, or where the line comes onto the
+ * knitting, to the next star, or where it leaves.
  */
 
 export interface Constellation {
@@ -28,9 +29,23 @@ export const constellations: Constellation[] = (figures as [string, number[][][]
   lines: lines.map((line) => line.map(([ra, dec]) => unitVector(ra, dec))),
 }));
 
+/** One straight stretch of a figure's line over the knitting. */
+export interface Stretch {
+  /** Which constellation, by index into constellations. */
+  figure: number;
+  /**
+   * The stitches the line passes over, from one end to the other. Only the
+   * ends are embroidered to: the rest say where the straight line lies, on a
+   * jumper that is not flat.
+   */
+  stitches: number[];
+  /** Whether each end is a star of the figure, rather than where the line leaves the knitting. */
+  fromStar: boolean;
+  toStar: boolean;
+}
+
 export interface Embroidery {
-  /** Runs of stitches the thread passes over, in order, each worked in one length of thread. */
-  paths: number[][];
+  stretches: Stretch[];
   /** The length of the lines on the knitting, in cm. */
   lengthCm: number;
   /** The constellations with any of their figure on the jumper. */
@@ -51,43 +66,78 @@ export const embroider = (
   const reach = 3 * Math.max(g.stitchCm, g.rowCm);
   const apart = (a: number, b: number) =>
     Math.hypot(positions[3 * a] - positions[3 * b], positions[3 * a + 1] - positions[3 * b + 1], positions[3 * a + 2] - positions[3 * b + 2]);
-  const paths: number[][] = [];
-  let shown = 0;
-  for (const figure of constellations) {
-    const before = paths.length;
+  const stretches: Stretch[] = [];
+  const shown = new Set<number>();
+  constellations.forEach((figure, f) => {
     for (const line of figure.lines) {
-      let path: number[] = [];
-      const close = () => {
-        if (path.length > 1) paths.push(path);
-        path = [];
-      };
       for (let k = 0; k + 1 < line.length; k++) {
         const a = apply(toJumper, line[k]), b = apply(toJumper, line[k + 1]);
         const angle = Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2])));
         const steps = Math.max(1, Math.ceil(angle / STEP));
         const sin = Math.sin(angle) || 1;
-        for (let t = k === 0 ? 0 : 1; t <= steps; t++) {
-          const f = t / steps;
+        let path: number[] = [];
+        let fromStar = true;
+        const close = (toStar: boolean) => {
+          if (path.length > 1) { stretches.push({ figure: f, stitches: path, fromStar, toStar }); shown.add(f); }
+          path = [];
+          fromStar = false;
+        };
+        for (let t = 0; t <= steps; t++) {
+          const u = t / steps;
           // Along the great circle.
-          const wa = angle ? Math.sin((1 - f) * angle) / sin : 1 - f, wb = angle ? Math.sin(f * angle) / sin : f;
+          const wa = angle ? Math.sin((1 - u) * angle) / sin : 1 - u, wb = angle ? Math.sin(u * angle) / sin : u;
           const s = nearestStitch(index, wa * a[0] + wb * b[0], wa * a[1] + wb * b[1], wa * a[2] + wb * b[2]);
-          if (s < 0) { close(); continue; }
+          if (s < 0) { close(false); continue; }
           const last = path[path.length - 1];
           if (s === last) continue;
           // Back to where it just was: a tie between two stitches, not a step back.
           if (path.length > 1 && path[path.length - 2] === s) continue;
-          if (last !== undefined && apart(last, s) > reach) close();
+          if (last !== undefined && apart(last, s) > reach) close(false);
           path.push(s);
         }
+        close(true);
       }
-      close();
     }
-    if (paths.length > before) shown++;
-  }
+  });
   let lengthCm = 0;
-  for (const path of paths) for (let k = 1; k < path.length; k++) lengthCm += apart(path[k - 1], path[k]);
-  return { paths, lengthCm, figures: shown };
+  for (const { stitches } of stretches) {
+    const line = straighten(stitches, positions);
+    for (let k = 3; k < line.length; k += 3) lengthCm += Math.hypot(line[k] - line[k - 3], line[k + 1] - line[k - 2], line[k + 2] - line[k - 1]);
+  }
+  return { stretches, lengthCm, figures: shown.size };
 };
 
-/** Thread to embroider it in chain stitch: about four times the length of the lines, and a little to fasten each run. */
-export const threadMetres = (e: Embroidery) => Math.ceil((e.lengthCm * 4 + e.paths.length * 20) / 100);
+/**
+ * A stretch as the straight line it is embroidered as, lying on the knitting:
+ * the stitches' middles, averaged along the stretch so the steps from one
+ * stitch to the next smooth out, its two ends where they are. Given the
+ * fabric's outward directions, each point is then put back on the fabric,
+ * `lift` out from it, so the line follows the jumper's curve rather than
+ * cutting through it.
+ */
+export const straighten = (stitches: number[], positions: Float32Array, out?: Float32Array, lift = 0): Float32Array => {
+  const n = stitches.length;
+  const line = new Float32Array(n * 3);
+  const half = Math.min(8, Math.floor((n - 1) / 2));
+  for (let k = 0; k < n; k++) {
+    // A window that shrinks towards the ends, so the ends stay put.
+    const w = Math.min(half, k, n - 1 - k);
+    for (let c = 0; c < 3; c++) {
+      let sum = 0;
+      for (let j = k - w; j <= k + w; j++) sum += positions[3 * stitches[j] + c];
+      line[3 * k + c] = sum / (2 * w + 1);
+    }
+    if (out) {
+      const s = stitches[k];
+      const [nx, ny, nz] = [out[3 * s], out[3 * s + 1], out[3 * s + 2]];
+      const height = (line[3 * k] - positions[3 * s]) * nx + (line[3 * k + 1] - positions[3 * s + 1]) * ny + (line[3 * k + 2] - positions[3 * s + 2]) * nz;
+      line[3 * k] += (lift - height) * nx;
+      line[3 * k + 1] += (lift - height) * ny;
+      line[3 * k + 2] += (lift - height) * nz;
+    }
+  }
+  return line;
+};
+
+/** Thread to embroider it in chain stitch: about four times the length of the lines, and a little to fasten each stretch. */
+export const threadMetres = (e: Embroidery) => Math.ceil((e.lengthCm * 4 + e.stretches.length * 15) / 100);

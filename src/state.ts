@@ -2,12 +2,28 @@ import { Construction, constructions } from "./garment/garment";
 import { sizes } from "./garment/sizes";
 import { MilkyWayStyle } from "./sky/chart";
 import { ProjectionKind } from "./sky/projection";
+import { BEARINGS, Pose } from "./place/orient";
 import { Matrix, decode, encode, presets } from "./sky/rotation";
 
 /*
  * Everything a design is, kept in the address so that a design can be sent
  * to someone as a link, and in this browser so that it is there next time.
  */
+
+/** A sky chosen as it was over a place at a moment: the turn of the sky follows from it. */
+export interface SkySource {
+  latitude: number;
+  longitude: number;
+  /** The clock time there, as YYYY-MM-DDTHH:MM. */
+  when: string;
+  /** Whose clock, where a place is on a boundary between zones. */
+  zone?: string;
+  /** Degrees from north through east: which way the chest faced, or the head pointed. */
+  bearing: number;
+  pose: Pose;
+  /** What the place is called, if it was found by name. */
+  label?: string;
+}
 
 export interface Design {
   construction: Construction;
@@ -23,6 +39,10 @@ export interface Design {
   /** Whether the constellations' figures are embroidered over the knitting, and in what. */
   embroidery: boolean;
   thread: string;
+  /** A debugging aid: a marked, coloured sphere in the sky's place, to see how the sky is laid on the jumper. */
+  testSphere: boolean;
+  /** Where the sky's turn came from, if from a place and a moment. */
+  source?: SkySource;
 }
 
 export const defaultDesign: Design = {
@@ -38,6 +58,7 @@ export const defaultDesign: Design = {
   milky: "#4b1f6e",
   embroidery: false,
   thread: "#c9d3ea",
+  testSphere: false,
 };
 
 const colour = (text: string | null) => (text && /^[0-9a-f]{6}$/i.test(text) ? `#${text.toLowerCase()}` : undefined);
@@ -61,6 +82,16 @@ export const toAddress = (d: Design) => {
   if (d.embroidery) {
     p.set("lines", "1");
     p.set("thread", d.thread.slice(1));
+  }
+  if (d.testSphere) p.set("test", "1");
+  if (d.source) {
+    const s = d.source;
+    p.set("place", `${s.latitude},${s.longitude}`);
+    p.set("when", s.when);
+    if (s.zone) p.set("tz", s.zone);
+    p.set("face", String(s.bearing));
+    if (s.pose === "lying") p.set("pose", "lying");
+    if (s.label) p.set("name", s.label);
   }
   return p.toString();
 };
@@ -90,6 +121,24 @@ export const fromAddress = (text: string): Partial<Design> => {
   if (p.get("lines") === "1") out.embroidery = true;
   const thread = colour(p.get("thread"));
   if (thread) out.thread = thread;
+  if (p.get("test") === "1") out.testSphere = true;
+  const place = (p.get("place") ?? "").split(",").map(Number);
+  const when = p.get("when");
+  const face = Number(p.get("face") ?? 180);
+  if (
+    place.length === 2 && Math.abs(place[0]) <= 90 && Math.abs(place[1]) <= 180 && place.every(Number.isFinite) &&
+    when && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(when)
+  ) {
+    out.source = {
+      latitude: place[0],
+      longitude: place[1],
+      when,
+      zone: p.get("tz") || undefined,
+      bearing: BEARINGS.some((b) => b.degrees === face) ? face : 180,
+      pose: p.get("pose") === "lying" ? "lying" : "standing",
+      label: p.get("name") || undefined,
+    };
+  }
   return out;
 };
 

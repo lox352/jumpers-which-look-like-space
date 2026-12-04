@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { Garment, Kind } from "../garment/garment";
 import { BEAD_SIZES, BEAD_TONES, Bead } from "../sky/chart";
+import { Stretch, straighten } from "../sky/embroidery";
 
 /*
  * The jumper drawn as knitting: every stitch a little V of two legs, in its
@@ -84,11 +85,15 @@ const stitchGeometry = (width: number, height: number) => {
 
 export interface Knitting {
   group: THREE.Group;
-  /** Recolours every stitch: yarn 0 or 1 for each. */
-  colour: (yarn: Uint8Array, night: string, milky: string) => void;
+  /** Recolours every stitch: yarn 0 or 1 for each, or, given them, a colour of its own each, three to a stitch. */
+  colour: (yarn: Uint8Array, night: string, milky: string, colours?: Float32Array) => void;
   beads: (beads: Bead[]) => void;
-  /** The constellations in chain stitch over the knitting: each path a run of stitches. */
-  embroidery: (paths: number[][], thread: string) => void;
+  /** The constellations in chain stitch over the knitting. */
+  embroidery: (stretches: Stretch[], thread: string) => void;
+  /** The stitch a ray from the camera meets first, or -1. */
+  pick: (ray: THREE.Raycaster) => number;
+  /** Rings a stitch, or none for -1. */
+  mark: (s: number) => void;
   dispose: () => void;
 }
 
@@ -162,18 +167,20 @@ export const buildKnitting = (g: Garment, positions: Float32Array, f: Frames): K
   const toneColours = BEAD_TONES.map((t) => new THREE.Color(t.colour));
 
   const nightColour = new THREE.Color(), milkyColour = new THREE.Color();
-  const colour = (yarn: Uint8Array, night: string, milky: string) => {
+  const own = new THREE.Color();
+  const colour = (yarn: Uint8Array, night: string, milky: string, colours?: Float32Array) => {
     nightColour.set(night);
     milkyColour.set(milky);
+    const of = (i: number) => (colours ? own.setRGB(colours[3 * i], colours[3 * i + 1], colours[3 * i + 2], THREE.SRGBColorSpace) : yarn[i] ? milkyColour : nightColour);
     const sc = stitches.instanceColor!.array as Float32Array;
     for (let i = 0; i < n; i++) {
-      const c = yarn[i] ? milkyColour : nightColour;
+      const c = of(i);
       sc[3 * i] = c.r; sc[3 * i + 1] = c.g; sc[3 * i + 2] = c.b;
     }
     stitches.instanceColor!.needsUpdate = true;
     const shade = 0.62;
     for (let k = 0; k < backOwner.length; k++) {
-      const c = yarn[backOwner[k]] ? milkyColour : nightColour;
+      const c = of(backOwner[k]);
       backColours[3 * k] = c.r * shade; backColours[3 * k + 1] = c.g * shade; backColours[3 * k + 2] = c.b * shade;
     }
     back.attributes.color.needsUpdate = true;
@@ -209,25 +216,16 @@ export const buildKnitting = (g: Garment, positions: Float32Array, f: Frames): K
   links.count = 0;
   group.add(links);
   const LINK = 0.4;
-  const embroidery = (paths: number[][], thread: string) => {
+  const embroidery = (stretches: Stretch[], thread: string) => {
     linkMaterial.color.set(thread);
     let count = 0;
     const t = new THREE.Vector3(), nrm = new THREE.Vector3(), side = new THREE.Vector3(), p = new THREE.Vector3();
-    for (const path of paths) {
-      // The stitches' middles, lifted off the fabric, and smoothed twice so the line runs on rather than steps.
-      let pts = path.map((s) => [
-        positions[3 * s] + f.out[3 * s] * 0.2, positions[3 * s + 1] + f.out[3 * s + 1] * 0.2, positions[3 * s + 2] + f.out[3 * s + 2] * 0.2,
-        f.out[3 * s], f.out[3 * s + 1], f.out[3 * s + 2],
+    for (const stretch of stretches) {
+      // The straight line from end to end, lying just off the knitting.
+      const line = straighten(stretch.stitches, positions, f.out, 0.2);
+      const pts = stretch.stitches.map((s, k) => [
+        line[3 * k], line[3 * k + 1], line[3 * k + 2], f.out[3 * s], f.out[3 * s + 1], f.out[3 * s + 2],
       ]);
-      for (let pass = 0; pass < 2 && pts.length > 2; pass++) {
-        const next = [pts[0]];
-        for (let k = 0; k + 1 < pts.length; k++) {
-          const [a, b] = [pts[k], pts[k + 1]];
-          next.push(a.map((v, j) => 0.75 * v + 0.25 * b[j]), a.map((v, j) => 0.25 * v + 0.75 * b[j]));
-        }
-        next.push(pts[pts.length - 1]);
-        pts = next;
-      }
       // Along it, a link at a time.
       let at = LINK / 2;
       for (let k = 0; k + 1 < pts.length && count < MAX_LINKS; k++) {
@@ -258,10 +256,30 @@ export const buildKnitting = (g: Garment, positions: Float32Array, f: Frames): K
     links.instanceMatrix.needsUpdate = true;
   };
 
+  const pick = (ray: THREE.Raycaster) => {
+    stitches.computeBoundingSphere();
+    const hit = ray.intersectObject(stitches, false)[0];
+    return hit?.instanceId ?? -1;
+  };
+
+  const ringGeometry = new THREE.TorusGeometry(0.75 * Math.max(g.stitchCm, g.rowCm), 0.09, 8, 32);
+  const ringMaterial = new THREE.MeshBasicMaterial({ color: "#ffffff" });
+  const ring = new THREE.Mesh(ringGeometry, ringMaterial);
+  ring.visible = false;
+  group.add(ring);
+  const mark = (s: number) => {
+    ring.visible = s >= 0;
+    if (s < 0) return;
+    const o = new THREE.Vector3(f.out[3 * s], f.out[3 * s + 1], f.out[3 * s + 2]);
+    ring.position.set(positions[3 * s], positions[3 * s + 1], positions[3 * s + 2]).addScaledVector(o, 0.25);
+    ring.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), o);
+  };
+
   const dispose = () => {
+    ringGeometry.dispose(); ringMaterial.dispose();
     back.dispose(); backMaterial.dispose(); vGeometry.dispose(); vMaterial.dispose(); beadGeometry.dispose(); beadMaterial.dispose();
     linkGeometry.dispose(); linkMaterial.dispose();
     stitches.dispose(); beadMesh.dispose(); links.dispose();
   };
-  return { group, colour, beads, embroidery, dispose };
+  return { group, colour, beads, embroidery, pick, mark, dispose };
 };

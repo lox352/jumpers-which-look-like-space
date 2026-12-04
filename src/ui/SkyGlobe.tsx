@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { milkyWayAt, milkyWayRaster, stars } from "../sky/catalogue";
 import { Matrix, Vector, apply, describe, mirrorOf, multiply, transpose } from "../sky/rotation";
+import { testColour } from "../sky/testSphere";
 
 /*
  * The sky as it falls on the jumper, seen from the front and from the back:
@@ -13,6 +14,8 @@ interface Props {
   mirrored: boolean;
   night: string;
   milky: string;
+  /** The test sphere in the sky's place. */
+  testSphere?: boolean;
   onTurn: (axis: Vector, angle: number) => void;
 }
 
@@ -20,8 +23,9 @@ const SIZE = 132;
 
 const hex = (c: string) => [1, 3, 5].map((k) => parseInt(c.slice(k, k + 2), 16));
 
-export function SkyGlobe({ rotation, mirrored, night, milky, onTurn }: Props) {
+export function SkyGlobe({ rotation, mirrored, night, milky, testSphere, onTurn }: Props) {
   const front = useRef<HTMLCanvasElement>(null);
+  const legend = useRef<HTMLCanvasElement>(null);
   const back = useRef<HTMLCanvasElement>(null);
   const latest = useRef(onTurn);
   latest.current = onTurn;
@@ -51,17 +55,24 @@ export function SkyGlobe({ rotation, mirrored, night, milky, onTurn }: Props) {
           const z = Math.sqrt(1 - rr) * flip;
           const v: Vector = [x * flip, y, z];
           const [sx, sy, sz] = apply(toSky, v);
+          const shade = 0.78 + 0.22 * Math.sqrt(1 - rr);
+          image.data[o + 3] = rr > 0.985 ? 255 * (1 - (rr - 0.985) / 0.015) : 255;
+          if (testSphere) {
+            const [cr, cg, cb] = testColour(sx, sy, sz);
+            image.data[o] = cr * 255 * shade;
+            image.data[o + 1] = cg * 255 * shade;
+            image.data[o + 2] = cb * 255 * shade;
+            continue;
+          }
           const level = milkyWayAt(raster, sx, sy, sz);
           const t = level === 0 ? 0 : 0.35 + 0.13 * level;
-          const shade = 0.78 + 0.22 * Math.sqrt(1 - rr);
           image.data[o] = (n0 + (m0 - n0) * t) * shade;
           image.data[o + 1] = (n1 + (m1 - n1) * t) * shade;
           image.data[o + 2] = (n2 + (m2 - n2) * t) * shade;
-          image.data[o + 3] = rr > 0.985 ? 255 * (1 - (rr - 0.985) / 0.015) : 255;
         }
       }
       ctx.putImageData(image, 0, 0);
-      for (const star of stars) {
+      for (const star of testSphere ? [] : stars) {
         if (star.magnitude > 4.5) break;
         const [x, y, z] = apply(toJumper, [star.x, star.y, star.z]);
         if (z * flip <= 0) continue;
@@ -79,7 +90,30 @@ export function SkyGlobe({ rotation, mirrored, night, milky, onTurn }: Props) {
       ctx.ellipse(r, r - r * 0.93, r * 0.3, r * 0.08, 0, 0, Math.PI * 2);
       ctx.stroke();
     });
-  }, [rotation, mirrored, night, milky]);
+  }, [rotation, mirrored, night, milky, testSphere]);
+
+  // The test sphere's key: the whole sky unrolled, right ascension along and declination up.
+  useEffect(() => {
+    const canvas = legend.current;
+    if (!canvas) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const w = Math.round(2 * SIZE * dpr), h = Math.round(SIZE * dpr * 0.5);
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d")!;
+    const image = ctx.createImageData(w, h);
+    for (let j = 0; j < h; j++) {
+      const dec = (90 - ((j + 0.5) / h) * 180) * (Math.PI / 180);
+      for (let i = 0; i < w; i++) {
+        // Right ascension grows to the left, as on a map of the sky seen from inside it.
+        const ra = (1 - (i + 0.5) / w) * 2 * Math.PI;
+        const [r, g, b] = testColour(Math.cos(dec) * Math.cos(ra), Math.cos(dec) * Math.sin(ra), Math.sin(dec));
+        const o = 4 * (j * w + i);
+        image.data[o] = r * 255; image.data[o + 1] = g * 255; image.data[o + 2] = b * 255; image.data[o + 3] = 255;
+      }
+    }
+    ctx.putImageData(image, 0, 0);
+  }, [testSphere]);
 
   useEffect(() => {
     const cleanups = [front, back].map((ref, side) => {
@@ -132,6 +166,18 @@ export function SkyGlobe({ rotation, mirrored, night, milky, onTurn }: Props) {
           <figcaption>Back</figcaption>
         </figure>
       </div>
+      {testSphere && (
+        <figure className="globe-legend">
+          <canvas ref={legend} style={{ width: 2 * SIZE, height: SIZE * 0.5 }} aria-label="The test sphere unrolled" />
+          <figcaption>
+            <span>24h</span><span>18h</span><span>12h</span><span>6h</span><span>0h</span>
+          </figcaption>
+          <p className="note">
+            Hue is right ascension, lightness declination: white north pole, black south. White lines: the equator and 0h; dashed, 6h. Dark grid every 2h
+            and 30°.
+          </p>
+        </figure>
+      )}
       <dl className="globe-readout">
         <div><dt>Neck</dt><dd>{at(neck)}</dd></div>
         <div><dt>Chest</dt><dd>{at(chest)}</dd></div>

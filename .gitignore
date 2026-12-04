@@ -5,3 +5,4 @@ dist
 # Made by scripts/bodies.py, and large: only what the site and the settle need from them is kept.
 bodies/*.bin
 __pycache__
+public/timezones/

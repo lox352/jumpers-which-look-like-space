@@ -191,9 +191,9 @@ export function Pattern(p: Props) {
           <h2>Embroidery</h2>
           <p>
             Once the jumper is blocked and dry, embroider the constellations' figures in chain stitch, from bead to bead, along the lines the chart
-            draws. They pass through {p.embroidery.figures} constellations, in {p.embroidery.paths.length} lines, about {Math.round(p.embroidery.lengthCm)}cm
-            of them in all. Work each line in one length of thread from one end to the other, a chain stitch to each stitch the line crosses,
-            and keep the tension easy so the knitting still stretches under it. Where a line meets the neck, a hem, a cuff or the turn under an arm,
+            draws. Each goes straight from one bead to the next. They pass through {p.embroidery.figures} constellations, in {p.embroidery.stretches.length} straight lines, about {Math.round(p.embroidery.lengthCm)}cm
+            of them in all. Mark each line's ends, work from one to the other in chain stitch about as long as a knitted stitch is wide,
+            and keep the tension easy so the knitting still stretches under it; a figure's lines can run on from one into the next at a star. Where a line meets the neck, a hem, a cuff or the turn under an arm,
             fasten off, and start again where it comes back.
           </p>
         </section>
