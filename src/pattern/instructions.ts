@@ -1,4 +1,5 @@
 import { Garment, Piece, Stitch } from "../garment/garment";
+import { Gauge } from "../garment/sizes";
 import { BEAD_SIZES, BEAD_TONES, Bead } from "../sky/chart";
 
 /*
@@ -30,7 +31,29 @@ export const STITCH_WORDS: Record<number, { short: string; long: string }> = {
   [Stitch.PickUp]: { short: "pick up and knit", long: "Pick up and knit a stitch out of the underarm's cast-on edge" },
 };
 
-export const NEEDLES = { main: "3.25mm", rib: "2.75mm" };
+/**
+ * The wool and needles a tension wants, roughly, for stranded colourwork
+ * (knitted a little firmer than plain), and how far a 25g ball of that wool
+ * goes. A starting point: the swatch decides.
+ */
+export interface Yarn {
+  weight: string;
+  main: string;
+  rib: string;
+  metresPer25g: number;
+}
+
+const YARNS: (Yarn & { from: number })[] = [
+  { from: 32, weight: "fine (3-ply)", main: "2.5mm", rib: "2.25mm", metresPer25g: 140 },
+  { from: 28, weight: "jumper-weight (4-ply)", main: "3.25mm", rib: "2.75mm", metresPer25g: 105 },
+  { from: 25, weight: "sport (5-ply)", main: "3.5mm", rib: "3mm", metresPer25g: 85 },
+  { from: 22, weight: "double-knit (8-ply)", main: "4mm", rib: "3.25mm", metresPer25g: 60 },
+  { from: 19, weight: "worsted (10-ply)", main: "4.5mm", rib: "3.75mm", metresPer25g: 50 },
+  { from: 17, weight: "aran (12-ply)", main: "5mm", rib: "4mm", metresPer25g: 42 },
+  { from: 0, weight: "chunky", main: "6mm", rib: "5mm", metresPer25g: 30 },
+];
+
+export const yarnFor = (gauge: Gauge): Yarn => YARNS.find((y) => gauge.stitches >= y.from)!;
 
 /** Each round's number within its piece, from 1. */
 export const roundNumber = (g: Garment, round: number) => g.rounds[round].index + 1;
@@ -236,10 +259,10 @@ export const notesBefore = (g: Garment, s: number): string[] => {
   if (at === 0 && r.index === 0) {
     switch (r.piece) {
       case Piece.Neck:
-        notes.push(`With ${NEEDLES.rib} needles and Night, cast on ${counts.neck} stitches. Join in the round without twisting, and place a marker for the start of the round: the middle of the back.`);
+        notes.push(`With ${yarnFor(g.gauge).rib} needles and Night, cast on ${counts.neck} stitches. Join in the round without twisting, and place a marker for the start of the round: the middle of the back.`);
         break;
       case Piece.Yoke:
-        notes.push(`Change to ${NEEDLES.main} needles. The colourwork begins: join the Milky Way yarn where the chart first asks for it.`);
+        notes.push(`Change to ${yarnFor(g.gauge).main} needles. The colourwork begins: join the Milky Way yarn where the chart first asks for it.`);
         if (g.construction !== "round") notes.push("Place a marker either side of each sleeve's stitches as the raglan lines begin, and work each line's increases beside its marker, leaning away from it.");
         break;
       case Piece.Body:
@@ -248,12 +271,12 @@ export const notesBefore = (g: Garment, s: number): string[] => {
       case Piece.Hem:
       case Piece.CuffRight:
       case Piece.CuffLeft:
-        notes.push(`Change to ${NEEDLES.rib} needles and Night, and work [k1, p1] rib. Break the Milky Way yarn.`);
+        notes.push(`Change to ${yarnFor(g.gauge).rib} needles and Night, and work [k1, p1] rib. Break the Milky Way yarn.`);
         break;
       case Piece.SleeveRight:
       case Piece.SleeveLeft: {
         const side = r.piece === Piece.SleeveRight ? "right" : "left";
-        notes.push(`Put the ${counts.sleeveTop} held stitches of the ${side} sleeve back on ${NEEDLES.main} needles. Begin at the middle of the ${side} underarm's cast-on: pick up and knit ${counts.underarm / 2} out of it towards the back, knit the held stitches, and pick up and knit ${counts.underarm / 2} out of it from the front back to the middle. Place a marker for the start of the round.`);
+        notes.push(`Put the ${counts.sleeveTop} held stitches of the ${side} sleeve back on ${yarnFor(g.gauge).main} needles. Begin at the middle of the ${side} underarm's cast-on: pick up and knit ${counts.underarm / 2} out of it towards the back, knit the held stitches, and pick up and knit ${counts.underarm / 2} out of it from the front back to the middle. Place a marker for the start of the round.`);
         break;
       }
     }

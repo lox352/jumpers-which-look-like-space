@@ -361,3 +361,14 @@ button { cursor: pointer; }
 .place-option-active { background: var(--paper); }
 .place-option-region { color: var(--ink-soft); font-size: 12px; text-align: right; }
 .place-empty { padding: 6px 8px; font-size: 12.5px; color: var(--ink-soft); }
+
+/* The tension. */
+.tension { display: flex; gap: 16px; align-items: end; }
+.stepper { display: grid; gap: 4px; font-size: 12.5px; color: var(--ink-soft); }
+.stepper-row { display: flex; align-items: center; border: 1px solid var(--paper-deep); border-radius: 999px; background: #fff; overflow: hidden; }
+.stepper-row button { width: 30px; height: 30px; border: 0; background: none; font-size: 16px; color: var(--ink); }
+.stepper-row button:hover:not(:disabled) { background: var(--paper); }
+.stepper-row button:disabled { opacity: 0.3; }
+.stepper-row input { width: 38px; border: 0; text-align: center; font: inherit; font-size: 14px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; background: none; }
+.stepper-unit { font-size: 11.5px; color: var(--ink-faint); }
+.tension .link { margin-bottom: 22px; font-size: 12.5px; }

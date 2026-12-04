@@ -36,6 +36,19 @@ export interface Size {
 /** Stranded jumper-weight wool on 3.25mm needles. */
 export const defaultGauge: Gauge = { stitches: 28, rows: 32 };
 
+/** The tensions a jumper can be knitted at here: from chunky to fine, stitches and rounds to 10cm. */
+export const GAUGE_LIMITS = { stitches: [16, 36], rows: [16, 50] } as const;
+
+/**
+ * Whether a tension is one this jumper can be knitted at: in range, and with
+ * at least as many rounds as stitches to 10cm, as knitted fabric has - a
+ * yoke's increases need the rounds to fit in.
+ */
+export const gaugeAllowed = ({ stitches, rows }: Gauge) =>
+  Number.isInteger(stitches) && Number.isInteger(rows) &&
+  stitches >= GAUGE_LIMITS.stitches[0] && stitches <= GAUGE_LIMITS.stitches[1] &&
+  rows >= GAUGE_LIMITS.rows[0] && rows <= GAUGE_LIMITS.rows[1] && rows >= stitches;
+
 const one = (n: number) => Math.round(n * 10) / 10;
 
 export const sizeFor = (chestCm: number): Size => ({

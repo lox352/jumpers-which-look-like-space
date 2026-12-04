@@ -97,6 +97,13 @@ export interface Garment {
   /** Each stitch's round, as an index into rounds. */
   round: Uint32Array;
   /**
+   * Where each stitch is round its round, from 0 to 1, rising: from the
+   * middle of the back on the body and yoke, from the middle of the
+   * underarm on a sleeve. The same place on a jumper at another tension has
+   * the same fraction.
+   */
+  fraction: Float32Array;
+  /**
    * The stitch each was worked into, in the round before it: -1 for the
    * cast-on, and for the stitches cast on under the arms, which the sleeves'
    * picked-up stitches are then worked into.
@@ -525,6 +532,7 @@ export const knit = (construction: Construction, size: Size, gauge: Gauge = defa
     piece: Uint8Array.from(pieces),
     kind: Uint8Array.from(kinds),
     round: Uint32Array.from(roundOf),
+    fraction: Float32Array.from(fractions),
     position: Float32Array.from(positions),
     normal: Float32Array.from(normals),
     along: Float32Array.from(alongs),

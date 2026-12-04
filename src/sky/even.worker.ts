@@ -1,5 +1,5 @@
 import { knit, Construction } from "../garment/garment";
-import { sizeById } from "../garment/sizes";
+import { Gauge, sizeById } from "../garment/sizes";
 import { even } from "./projection";
 
 /*
@@ -11,6 +11,7 @@ export interface EvenRequest {
   id: number;
   construction: Construction;
   size: string;
+  gauge: Gauge;
   wrist?: [number, number];
   positions: Float32Array;
 }
@@ -24,8 +25,8 @@ const scope = self as unknown as {
 };
 
 scope.onmessage = (e: MessageEvent<EvenRequest>) => {
-  const { id, construction, size, wrist, positions } = e.data;
-  const garment = knit(construction, sizeById(size), undefined, { wrist });
+  const { id, construction, size, gauge, wrist, positions } = e.data;
+  const garment = knit(construction, sizeById(size), gauge, { wrist });
   const directions = even(garment, { positions, onProgress: (progress) => scope.postMessage({ id, progress }) });
   scope.postMessage({ id, directions }, [directions.buffer]);
 };

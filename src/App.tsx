@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Mannequin, ShapeEntry, loadMannequin, loadShape, loadShapeIndex } from "./assets";
 import { Construction, knit } from "./garment/garment";
-import { sizeById, sizes } from "./garment/sizes";
+import { GAUGE_LIMITS, Gauge, defaultGauge, gaugeAllowed, sizeById, sizes } from "./garment/sizes";
+import { transferShape } from "./garment/transfer";
+import { yarnFor } from "./pattern/instructions";
 import { BEAD_SIZES, BEAD_TONES, Bead, HALFTONE, chartSky, floats, metres } from "./sky/chart";
 import { outermost, prepare, radial } from "./sky/projection";
 import { Matrix, Vector, apply, axisAngle, multiply, mirrorOf, orthonormalise, presets, transpose } from "./sky/rotation";
@@ -36,6 +38,7 @@ export function App() {
   const [design, setDesign] = useState<Design>(initialDesign);
   const update = useCallback((patch: Partial<Design>) => setDesign((d) => ({ ...d, ...patch })), []);
   const setRotation = useCallback((rotation: Matrix) => update({ rotation }), [update]);
+  const setGauge = useCallback((gauge: Gauge) => { if (gaugeAllowed(gauge)) update({ gauge }); }, [update]);
   useEffect(() => {
     const t = window.setTimeout(() => keep(design), 250);
     return () => window.clearTimeout(t);
@@ -50,18 +53,31 @@ export function App() {
   useEffect(() => { loadShapeIndex().then(setShapeIndex); }, []);
   const key = `${design.construction}-${design.size}`;
   const entry = shapeIndex?.[key];
-  const garment = useMemo(
-    () => (shapeIndex ? knit(design.construction, sizeById(design.size), undefined, { wrist: entry?.wrist }) : undefined),
+  const standard = design.gauge.stitches === defaultGauge.stitches && design.gauge.rows === defaultGauge.rows;
+  const gaugeKey = standard ? "" : `-${design.gauge.stitches}x${design.gauge.rows}`;
+  // The jumper at the standard tension, which is the one settled on a body; and at this one, if another.
+  const reference = useMemo(
+    () => (shapeIndex ? knit(design.construction, sizeById(design.size), defaultGauge, { wrist: entry?.wrist }) : undefined),
     [shapeIndex, design.construction, design.size, entry],
+  );
+  const garment = useMemo(
+    () => (standard ? reference : shapeIndex ? knit(design.construction, sizeById(design.size), design.gauge, { wrist: entry?.wrist }) : undefined),
+    [standard, reference, shapeIndex, design.construction, design.size, design.gauge, entry],
   );
   const [settled, setSettled] = useState<{ key: string; positions: Float32Array } | undefined>();
   useEffect(() => {
-    if (!garment) return;
+    if (!reference) return;
     let live = true;
-    loadShape(key, garment.count).then((positions) => { if (live) setSettled(positions ? { key, positions } : undefined); });
+    loadShape(key, reference.count).then((positions) => { if (live) setSettled(positions ? { key, positions } : undefined); });
     return () => { live = false; };
-  }, [garment, key]);
-  const positions = garment && settled?.key === key && settled.positions.length === garment.count * 3 ? settled.positions : garment?.position;
+  }, [reference, key]);
+  // At another tension, the settled shape carried over to its stitches.
+  const positions = useMemo(() => {
+    if (!garment || !reference) return undefined;
+    const shape = settled?.key === key && settled.positions.length === reference.count * 3 ? settled.positions : undefined;
+    if (!shape) return garment.position;
+    return garment === reference ? shape : transferShape(garment, reference, shape);
+  }, [garment, reference, settled, key]);
   const isSettled = !!garment && positions !== garment.position;
 
   const [mannequin, setMannequin] = useState<Mannequin>();
@@ -95,10 +111,10 @@ export function App() {
       }
     };
     w.addEventListener("message", listen);
-    const request: EvenRequest = { id, construction: design.construction, size: design.size, wrist: entry?.wrist, positions: positions.slice() };
+    const request: EvenRequest = { id, construction: design.construction, size: design.size, gauge: design.gauge, wrist: entry?.wrist, positions: positions.slice() };
     w.postMessage(request, [request.positions.buffer]);
     return () => w.removeEventListener("message", listen);
-  }, [design.projection, garment, positions, design.construction, design.size, entry, evenDirections]);
+  }, [design.projection, garment, positions, design.construction, design.size, design.gauge, entry, evenDirections]);
   useEffect(() => () => worker.current?.terminate(), []);
 
   const projection = useMemo(() => {
@@ -281,7 +297,7 @@ export function App() {
               thread={design.thread}
               colours={testHex}
               constellationOf={constellationOf}
-              progressKey={`jumpers.knitting.${key}`}
+              progressKey={`jumpers.knitting.${key}${gaugeKey}`}
             />
           )}
           {view === "pattern" && garment && sky && floatReport && yarnMetres && (
@@ -325,6 +341,18 @@ export function App() {
             <p className="note">
               Finished chest in centimetres, worn with about 10cm of ease. Neck {size.neckCm}, upper arm {size.upperArmCm}, yoke {size.yokeDepthCm} deep,
               body {size.bodyLengthCm} and sleeves {size.sleeveLengthCm} from the underarm.
+            </p>
+            <h3>Tension</h3>
+            <div className="tension">
+              <Stepper label="Stitches" unit="to 10cm" value={design.gauge.stitches} limits={GAUGE_LIMITS.stitches}
+                onChange={(stitches) => setGauge({ stitches, rows: Math.max(design.gauge.rows, stitches) })} />
+              <Stepper label="Rounds" unit="to 10cm" value={design.gauge.rows} limits={[Math.max(GAUGE_LIMITS.rows[0], design.gauge.stitches), GAUGE_LIMITS.rows[1]]}
+                onChange={(rows) => setGauge({ ...design.gauge, rows })} />
+              {!standard && <button className="link" onClick={() => setGauge(defaultGauge)}>Standard</button>}
+            </div>
+            <p className="note">
+              Over the colourwork, after blocking. About {yarnFor(design.gauge).weight} wool on {yarnFor(design.gauge).main} needles
+              {garment && <>: {garment.counts.body} stitches round the body, {garment.rounds.length} rounds in all</>}.
             </p>
           </section>
 
@@ -483,5 +511,25 @@ function YokeIcon({ kind }: { kind: Construction }) {
         return <line key={a} x1={Math.cos(t) * from} y1={Math.sin(t) * from} x2={Math.cos(t) * 0.95} y2={Math.sin(t) * 0.95} className="yoke-line" />;
       })}
     </svg>
+  );
+}
+
+/** A whole number, a step up or down at a time, or typed. */
+function Stepper({ label, unit, value, limits, onChange }: { label: string; unit: string; value: number; limits: readonly [number, number]; onChange: (v: number) => void }) {
+  const [lo, hi] = limits;
+  const [text, setText] = useState(String(value));
+  useEffect(() => setText(String(value)), [value]);
+  const commit = (v: number) => { if (Number.isInteger(v) && v >= lo && v <= hi) onChange(v); else setText(String(value)); };
+  return (
+    <div className="stepper">
+      <span className="stepper-label">{label}</span>
+      <div className="stepper-row">
+        <button onClick={() => commit(value - 1)} disabled={value <= lo} aria-label={`Fewer ${label.toLowerCase()}`}>−</button>
+        <input inputMode="numeric" value={text} aria-label={`${label} ${unit}`}
+          onChange={(e) => setText(e.target.value)} onBlur={() => commit(Number(text))} onKeyDown={(e) => { if (e.key === "Enter") commit(Number(text)); }} />
+        <button onClick={() => commit(value + 1)} disabled={value >= hi} aria-label={`More ${label.toLowerCase()}`}>+</button>
+      </div>
+      <span className="stepper-unit">{unit}</span>
+    </div>
   );
 }

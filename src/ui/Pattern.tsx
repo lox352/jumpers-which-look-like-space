@@ -1,5 +1,5 @@
 import { Garment, Piece } from "../garment/garment";
-import { NEEDLES, PIECE_NAMES, STITCH_WORDS, describeRounds, pieceWords } from "../pattern/instructions";
+import { PIECE_NAMES, STITCH_WORDS, describeRounds, pieceWords, yarnFor } from "../pattern/instructions";
 import { BEAD_SIZES, BEAD_TONES, Bead, FloatReport } from "../sky/chart";
 import { Embroidery, threadMetres } from "../sky/embroidery";
 import { Matrix, describe } from "../sky/rotation";
@@ -30,15 +30,17 @@ const at = ({ raHours, decDegrees }: { raHours: number; decDegrees: number }) =>
   return `${h}h ${String(m).padStart(2, "0")}m, ${decDegrees >= 0 ? "+" : "−"}${Math.abs(Math.round(decDegrees))}°`;
 };
 
-/** Metres, a tenth more for swatching and luck, and how many 25g balls of jumper-weight wool (about 105m each). */
-const balls = (metres: number) => {
+/** Metres, a tenth more for swatching and luck, and how many 25g balls of the wool that makes. */
+const balls = (metres: number, per25g: number) => {
   const want = Math.ceil((metres * 1.1) / 10) * 10;
-  return `${want}m, ${Math.ceil(want / 105)} balls of 25g`;
+  return `${want}m, ${Math.ceil(want / per25g)} balls of 25g`;
 };
 
 export function Pattern(p: Props) {
   const { garment: g, beads, floats } = p;
   const { size, counts, gauge } = g;
+  const yarn = yarnFor(gauge);
+  const NEEDLES = { main: yarn.main, rib: yarn.rib };
   const tally = BEAD_SIZES.map((_, i) => BEAD_TONES.map((_, j) => beads.filter((b) => b.size === i && b.tone === j).length));
   const { neck, chest } = describe(p.rotation);
   const section = (piece: number) => (
@@ -86,8 +88,8 @@ export function Pattern(p: Props) {
       <section>
         <h2>Materials</h2>
         <ul className="materials">
-          <li><span className="swatch big" style={{ background: p.night }} /><strong>Night</strong>: jumper-weight (4-ply) wool, about {balls(p.yarnMetres[0])}.</li>
-          <li><span className="swatch big" style={{ background: p.milky }} /><strong>Milky Way</strong>: the same wool, about {balls(p.yarnMetres[1])}.</li>
+          <li><span className="swatch big" style={{ background: p.night }} /><strong>Night</strong>: {yarn.weight} wool, about {balls(p.yarnMetres[0], yarn.metresPer25g)}.</li>
+          <li><span className="swatch big" style={{ background: p.milky }} /><strong>Milky Way</strong>: the same wool, about {balls(p.yarnMetres[1], yarn.metresPer25g)}.</li>
           <li>{NEEDLES.rib} and {NEEDLES.main} circular needles, 40cm and 80cm long, and double-pointed needles or a long circular for the sleeves.</li>
           <li>Stitch markers, waste yarn, a tapestry needle, and a 0.6–0.75mm crochet hook to place the beads.</li>
           <li>
@@ -114,7 +116,7 @@ export function Pattern(p: Props) {
 
       <section>
         <h2>Tension</h2>
-        <p>{gauge.stitches} stitches and {gauge.rows} rounds to 10cm over the stranded colourwork, on {NEEDLES.main} needles, after blocking. Knit a swatch in the round, and change needles until it is right: every count in this pattern follows from it.</p>
+        <p>{gauge.stitches} stitches and {gauge.rows} rounds to 10cm over the stranded colourwork, on {NEEDLES.main} needles, after blocking. Knit a swatch in the round, and change needles until it is right: every count in this pattern follows from it. The needles and wool named here are where to start for that tension, not a rule.</p>
       </section>
 
       <section>

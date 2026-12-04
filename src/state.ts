@@ -1,5 +1,5 @@
 import { Construction, constructions } from "./garment/garment";
-import { sizes } from "./garment/sizes";
+import { Gauge, defaultGauge, gaugeAllowed, sizes } from "./garment/sizes";
 import { MilkyWayStyle } from "./sky/chart";
 import { ProjectionKind } from "./sky/projection";
 import { BEARINGS, Pose } from "./place/orient";
@@ -28,6 +28,8 @@ export interface SkySource {
 export interface Design {
   construction: Construction;
   size: string;
+  /** The tension, stitches and rounds to 10cm. */
+  gauge: Gauge;
   projection: ProjectionKind;
   rotation: Matrix;
   mirrored: boolean;
@@ -48,6 +50,7 @@ export interface Design {
 export const defaultDesign: Design = {
   construction: "round",
   size: "106",
+  gauge: defaultGauge,
   projection: "radial",
   rotation: presets[0].matrix,
   mirrored: true,
@@ -71,6 +74,7 @@ export const toAddress = (d: Design) => {
   const p = new URLSearchParams();
   p.set("yoke", d.construction);
   p.set("size", d.size);
+  if (d.gauge.stitches !== defaultGauge.stitches || d.gauge.rows !== defaultGauge.rows) p.set("gauge", `${d.gauge.stitches}x${d.gauge.rows}`);
   p.set("cast", d.projection);
   p.set("sky", encode(d.rotation));
   if (!d.mirrored) p.set("mirror", "0");
@@ -103,6 +107,8 @@ export const fromAddress = (text: string): Partial<Design> => {
   if (yoke && (constructions as readonly string[]).includes(yoke)) out.construction = yoke as Construction;
   const size = p.get("size");
   if (size && sizes.some((s) => s.id === size)) out.size = size;
+  const [stitches, rows] = (p.get("gauge") ?? "").split("x").map(Number);
+  if (gaugeAllowed({ stitches, rows })) out.gauge = { stitches, rows };
   const cast = p.get("cast");
   if (cast === "radial" || cast === "even") out.projection = cast;
   const sky = decode(p.get("sky"));

@@ -11,10 +11,33 @@ To be served at <https://jumpers.whichlooklike.space>.
 
 - **Yoke:** round, fitted (round for the first half, then raglan lines) or
   raglan, in six sizes from an 86 to a 136cm finished chest.
+- **Tension:** 28 stitches and 32 rounds to 10cm as standard, or any from
+  16 to 36 stitches, with at least as many rounds. The jumper is knitted
+  afresh at that tension, and the shape settled on a body at the standard
+  one is carried over to its stitches in the page (`garment/transfer.ts`):
+  each stitch takes its place from the settled stitches at the same place
+  in the same piece, the same way down it and the same way round. Nothing
+  has to be settled again, so no server is needed. The pattern names a wool
+  and needles to start from for that tension.
 - **Sky:** drag on the jumper, or on the front and back globes, to turn the
   sky; or start from a preset (the galaxy round the chest, Polaris at the
-  neck, Orion on the heart and others). The sky is mirrored by default, so
-  constellations read as they do overhead.
+  neck, Orion on the heart and others). Or take the sky over a place at a
+  time, as the hat site does: find the place by name (sixty thousand towns
+  from Wikidata, loaded when first searched), type its coordinates or use
+  where you are; give the clock time there, and its time zone is worked out
+  from the OpenStreetMap boundaries, fetched only when needed. Standing, the
+  sky overhead goes at the neck and the horizon you faced on the chest;
+  lying on your back, overhead goes on the chest and your head towards the
+  horizon. The sky is mirrored by default, so constellations read as they
+  do overhead.
+- **Test sphere:** for seeing how the sky is laid on the jumper, a sphere
+  in its place: hue for right ascension, lightness for declination (white
+  north pole, black south), a dark grid every 2h and 30°, the equator and
+  0h in white and 6h dashed. It turns as the sky does, on the jumper, the
+  globes and the chart. The pattern keeps the sky.
+- **Which constellation:** tap or click a stitch, on the jumper or the
+  chart, to see which constellation it looks out at and where in the sky,
+  by the IAU boundaries.
 - **Two ways to cast the sky onto the knitting:**
   - *From the chest:* each stitch shows the sky in its direction from the
     middle of the chest. Where the side of the body lies under a sleeve,
@@ -28,24 +51,28 @@ To be served at <https://jumpers.whichlooklike.space>.
   and its tone follows the star's colour (blue-white, white, pale gold or
   copper).
 - **Embroidery:** optionally, the constellations' stick figures in chain
-  stitch over the knitting, from bead to bead. Each line follows its great
-  circle across the sky, landing on whichever stitch shows each step. It
-  stops where the sky leaves the knitting, at the neck, a hem, a cuff or
-  under an arm, and starts again where it comes back.
+  stitch over the knitting, straight from bead to bead. Each line is
+  followed along its great circle only to find where it lies on the
+  knitting and where it leaves it, at the neck, a hem, a cuff or under an
+  arm; the thread goes straight between the ends, and starts again where
+  the line comes back.
 - **Chart:** Sweat Shop's chart, brought over. The whole jumper is on one
   chart: the yoke, with the body and both sleeves side by side above it.
   Each piece also has a chart of its own. Every stitch stands over the
   stitch it was knitted into, so a column of the chart is a column of the
   knitting. It is read from the foot up and from right to left. Cells carry
   their yarn, a symbol for each purl, make-one, decrease, cast-on and
-  pick-up, the beads, and the embroidery. You can download each chart as a
-  PNG.
+  pick-up, the beads, and the embroidery. As in Sweat Shop, the chart
+  closes up as it scrolls: a column no row in view has a stitch in, lying
+  between stitches that touch in the knitting, gives up its room, so the
+  stitches on the needles stand side by side, and a dashed line marks
+  where columns were closed. You can download each chart, whole, as a PNG.
 - **Knitting along:** start knitting, or pick any stitch and knit from
   there. The panel says where you are and what to do next. It gives how many
   stitches of that colour come before a change, each bead and how to place
   it, and the steps that are not stitches: casting on, putting a sleeve on
   hold, picking up. The chart follows you and veils what is done. Progress
-  is kept in the browser, one place for each yoke and size.
+  is kept in the browser, one place for each yoke, size and tension.
 - **Pattern:** the rest, ready to print. It has the sizes, materials (yarn,
   needles, beads by size and tone, thread) and tension. It explains how to
   read the chart and gives every round of the shaping in words, checked
@@ -95,7 +122,7 @@ npm run build
 Making the data again (none of it is needed to work on the site):
 
 ```sh
-node scripts/sky-data.mjs <path to d3-celestial's data>   # src/data/
+node scripts/sky-data.mjs <d3-celestial data> [<folder with constellations.bounds.json and constellations.json>]   # src/data/
 python -m venv .venv && . .venv/bin/activate
 pip install --index-url https://download.pytorch.org/whl/cpu torch
 pip install anny trimesh scipy
@@ -120,8 +147,15 @@ well as at the root of its own domain. For the domain, add
 
 ## Credits
 
-- Stars and the Milky Way: [d3-celestial](https://github.com/ofrohn/d3-celestial),
-  Olaf Frohn, BSD-3-Clause.
+- Stars, the Milky Way, constellation figures and boundaries:
+  [d3-celestial](https://github.com/ofrohn/d3-celestial), Olaf Frohn,
+  BSD-3-Clause.
+- Places: [Wikidata](https://www.wikidata.org), CC0, as gathered for the hat
+  site. Time-zone boundaries:
+  [timezone-boundary-builder](https://github.com/evansiroky/timezone-boundary-builder),
+  © OpenStreetMap contributors, ODbL, via geo-tz and browser-geo-tz; they
+  are split into pieces under `public/timezones` by
+  `scripts/prepare-timezones.mjs` before each build.
 - Bodies: [Anny](https://github.com/naver/anny), NAVER Corp.,
   Apache-2.0, in its default topology, built on MakeHuman assets
   (via MPFB2), CC0.
