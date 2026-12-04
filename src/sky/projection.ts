@@ -22,9 +22,10 @@ import { DirectionIndex, indexDirections } from "./chart";
  * - Even: the jumper blown up like a balloon until it fills the sphere, so
  *   that every patch of sky lands on one place on the jumper and equal areas
  *   of knitting hold equal areas of sky. Worked out by letting a coarse net
- *   of the knitting's stitches spread over the sphere - neighbours held
- *   together by springs, every point pushing every other away - and then
- *   carrying each stitch along with the points of the net nearest it.
+ *   of stitches, evenly spaced over the knitting and tied to their
+ *   neighbours in it, spread over the sphere - ties pulling like springs,
+ *   every point pushing every other away - and then carrying each stitch
+ *   smoothly along with the points of the net round it.
  */
 
 export type ProjectionKind = "radial" | "even";
@@ -99,49 +100,166 @@ export interface EvenOptions {
   onProgress?: (fraction: number) => void;
 }
 
+/** Every fabric stitch's neighbours in the knitting - either side along its round, above and below - and how far. */
+const fabricGraph = (g: Garment) => {
+  const fabric = (i: number) => g.kind[i] !== Kind.Rib;
+  const lists: number[][] = Array.from({ length: g.count }, () => []);
+  const link = (a: number, b: number) => {
+    if (a === b || !fabric(a) || !fabric(b)) return;
+    lists[a].push(b);
+    lists[b].push(a);
+  };
+  for (const round of g.rounds) {
+    if (round.length < 2) continue;
+    for (let k = 0; k < round.length; k++) link(round.start + k, round.start + ((k + 1) % round.length));
+  }
+  for (let i = 0; i < g.count; i++) if (g.below[i] >= 0) link(i, g.below[i]);
+  const start = new Int32Array(g.count + 1);
+  for (let i = 0; i < g.count; i++) start[i + 1] = start[i] + lists[i].length;
+  const next = new Int32Array(start[g.count]);
+  const length = new Float32Array(start[g.count]);
+  for (let i = 0; i < g.count; i++) {
+    lists[i].forEach((j, k) => {
+      next[start[i] + k] = j;
+      // Along a round, a stitch's width; up a wale, a round's height.
+      length[start[i] + k] = g.round[i] === g.round[j] ? g.stitchCm : g.rowCm;
+    });
+  }
+  return { start, next, length };
+};
+
+/** A binary heap of (distance, stitch), nearest first. */
+class Queue {
+  private d: number[] = [];
+  private s: number[] = [];
+  get size() { return this.d.length; }
+  push(distance: number, stitch: number) {
+    const { d, s } = this;
+    let k = d.length;
+    d.push(distance); s.push(stitch);
+    while (k > 0) {
+      const p = (k - 1) >> 1;
+      if (d[p] <= d[k]) break;
+      [d[p], d[k]] = [d[k], d[p]]; [s[p], s[k]] = [s[k], s[p]];
+      k = p;
+    }
+  }
+  pop(): [number, number] {
+    const { d, s } = this;
+    const top: [number, number] = [d[0], s[0]];
+    const ld = d.pop()!, ls = s.pop()!;
+    if (d.length) {
+      d[0] = ld; s[0] = ls;
+      let k = 0;
+      for (;;) {
+        const l = 2 * k + 1, r = l + 1;
+        let m = k;
+        if (l < d.length && d[l] < d[m]) m = l;
+        if (r < d.length && d[r] < d[m]) m = r;
+        if (m === k) break;
+        [d[m], d[k]] = [d[k], d[m]]; [s[m], s[k]] = [s[k], s[m]];
+        k = m;
+      }
+    }
+    return top;
+  }
+}
+
 export const even = (garment: Garment, options: EvenOptions = {}): Float32Array => {
   const want = options.nodes ?? 1100;
   const iterations = options.iterations ?? 360;
-  const fabric: number[] = [];
-  for (let i = 0; i < garment.count; i++) if (garment.kind[i] !== Kind.Rib) fabric.push(i);
-  // The net: stitches taken at an even stride, which is even over the fabric's area since every stitch is the same size.
-  const n = Math.min(want, fabric.length);
-  const nodeStitch = Array.from({ length: n }, (_, k) => fabric[Math.floor(((k + 0.5) * fabric.length) / n)]);
   const positions = options.positions ?? garment.position;
-  const P = (s: number, k: number) => positions[3 * s + k];
   const start = radial(garment, positions);
+  const graph = fabricGraph(garment);
+  const isFabric = (i: number) => garment.kind[i] !== Kind.Rib;
 
-  // Each node held to its nearest neighbours in the knitting.
-  const area = fabric.length * garment.stitchCm * garment.rowCm;
-  const reach = 2.2 * Math.sqrt(area / n);
-  const edges: [number, number][] = [];
-  for (let a = 0; a < n; a++) {
-    const near: [number, number][] = [];
-    for (let b = 0; b < n; b++) {
-      if (a === b) continue;
-      const d = Math.hypot(P(nodeStitch[a], 0) - P(nodeStitch[b], 0), P(nodeStitch[a], 1) - P(nodeStitch[b], 1), P(nodeStitch[a], 2) - P(nodeStitch[b], 2));
-      if (d < reach) near.push([d, b]);
+  // The net: stitches on an even, staggered grid over the knitting itself - so many rounds apart, and so many
+  // stitches apart along a round, as make the same distance in the fabric each way.
+  let fabricCount = 0;
+  for (let i = 0; i < garment.count; i++) if (isFabric(i)) fabricCount++;
+  const spacing = Math.sqrt((fabricCount * garment.stitchCm * garment.rowCm) / want);
+  const everyRounds = Math.max(1, Math.round(spacing / garment.rowCm));
+  const everyStitches = Math.max(1, Math.round(spacing / garment.stitchCm));
+  const nodeStitch: number[] = [];
+  let row = 0;
+  garment.rounds.forEach((round, r) => {
+    if (round.rib || r % everyRounds !== 0) return;
+    const offset = row++ % 2 ? Math.floor(everyStitches / 2) : 0;
+    for (let k = offset; k < round.length; k += everyStitches) nodeStitch.push(round.start + k);
+  });
+  const n = nodeStitch.length;
+
+  // Each stitch belongs to the node nearest it through the knitting; nodes whose stitches meet are tied.
+  const owner = new Int32Array(garment.count).fill(-1);
+  const reached = new Float64Array(garment.count).fill(Infinity);
+  const queue = new Queue();
+  nodeStitch.forEach((s, k) => { owner[s] = k; reached[s] = 0; queue.push(0, s); });
+  while (queue.size) {
+    const [d, s] = queue.pop();
+    if (d > reached[s]) continue;
+    for (let e = graph.start[s]; e < graph.start[s + 1]; e++) {
+      const t = graph.next[e], dt = d + graph.length[e];
+      if (dt < reached[t]) { reached[t] = dt; owner[t] = owner[s]; queue.push(dt, t); }
     }
-    near.sort((p, q) => p[0] - q[0]);
-    for (const [, b] of near.slice(0, 6)) if (a < b) edges.push([a, b]);
   }
+  const tied = new Set<number>();
+  for (let s = 0; s < garment.count; s++) {
+    if (owner[s] < 0) continue;
+    for (let e = graph.start[s]; e < graph.start[s + 1]; e++) {
+      const a = owner[s], b = owner[graph.next[e]];
+      if (b >= 0 && a !== b) tied.add(a < b ? a * n + b : b * n + a);
+    }
+  }
+  const edges: (readonly [number, number])[] = [...tied].map((key) => [Math.floor(key / n), key % n] as const);
 
-  const x = new Float64Array(n * 3);
+  // The knitting is open at the neck, the hem and the cuffs. Left open, the nodes round each opening, pulled
+  // from one side only, would stretch it over a great part of the sky, and the rounds near it round wide bands
+  // of it. Each opening is closed by one more node, tied to every node round its edge: the edge draws in to as
+  // many nodes' spacing as it has nodes, and the sky inside it, which falls in the opening, is about as much as
+  // the opening's own area would hold.
+  const openings = new Map<number, Set<number>>();
+  for (let s = 0; s < garment.count; s++) {
+    if (owner[s] < 0) continue;
+    const ribs: number[] = [];
+    const b = garment.below[s];
+    if (b >= 0 && !isFabric(b)) ribs.push(b);
+    ribs.forEach((r) => {
+      if (!openings.has(garment.piece[r])) openings.set(garment.piece[r], new Set());
+      openings.get(garment.piece[r])!.add(owner[s]);
+    });
+  }
+  for (let i = 0; i < garment.count; i++) {
+    const b = garment.below[i];
+    if (b >= 0 && !isFabric(i) && isFabric(b) && owner[b] >= 0) {
+      if (!openings.has(garment.piece[i])) openings.set(garment.piece[i], new Set());
+      openings.get(garment.piece[i])!.add(owner[b]);
+    }
+  }
+  const N = n + openings.size;
+  const x = new Float64Array(N * 3);
   nodeStitch.forEach((s, k) => { x[3 * k] = start[3 * s]; x[3 * k + 1] = start[3 * s + 1]; x[3 * k + 2] = start[3 * s + 2]; });
+  [...openings.values()].forEach((edge, h) => {
+    const c = n + h;
+    for (const k of edge) {
+      edges.push([k, c]);
+      x[3 * c] += x[3 * k]; x[3 * c + 1] += x[3 * k + 1]; x[3 * c + 2] += x[3 * k + 2];
+    }
+    normaliseAt(x, c);
+  });
   // A gentle spread to begin from, so no two nodes start on top of each other.
-  for (let k = 0; k < n; k++) {
+  for (let k = 0; k < N; k++) {
     const jitter = 1e-3 * Math.sin(k * 12.9898);
     x[3 * k] += jitter; x[3 * k + 1] -= jitter; normaliseAt(x, k);
   }
 
-  // Fruchterman-Reingold on the sphere: spacing K is what n points evenly spread would have.
-  const K = Math.sqrt((4 * Math.PI) / n);
-  const force = new Float64Array(n * 3);
+  // Fruchterman-Reingold on the sphere: spacing K is what N points evenly spread would have.
+  const K = Math.sqrt((4 * Math.PI) / N);
+  const force = new Float64Array(N * 3);
   for (let it = 0; it < iterations; it++) {
     force.fill(0);
-    for (let a = 0; a < n; a++) {
+    for (let a = 0; a < N; a++) {
       const ax = x[3 * a], ay = x[3 * a + 1], az = x[3 * a + 2];
-      for (let b = a + 1; b < n; b++) {
+      for (let b = a + 1; b < N; b++) {
         const dx = ax - x[3 * b], dy = ay - x[3 * b + 1], dz = az - x[3 * b + 2];
         const d2 = dx * dx + dy * dy + dz * dz + 1e-9;
         const f = (K * K) / d2; // K^2/d along the unit direction
@@ -157,7 +275,7 @@ export const even = (garment: Garment, options: EvenOptions = {}): Float32Array 
       force[3 * b] -= dx * f; force[3 * b + 1] -= dy * f; force[3 * b + 2] -= dz * f;
     }
     const temperature = 0.08 * K * (1 - it / iterations) + 0.004 * K;
-    for (let k = 0; k < n; k++) {
+    for (let k = 0; k < N; k++) {
       let fx = force[3 * k], fy = force[3 * k + 1], fz = force[3 * k + 2];
       // Only the part along the sphere moves a point.
       const radialPart = fx * x[3 * k] + fy * x[3 * k + 1] + fz * x[3 * k + 2];
@@ -167,42 +285,53 @@ export const even = (garment: Garment, options: EvenOptions = {}): Float32Array 
       x[3 * k] += fx * step; x[3 * k + 1] += fy * step; x[3 * k + 2] += fz * step;
       normaliseAt(x, k);
     }
-    if (options.onProgress && it % 20 === 0) options.onProgress(it / iterations);
+    if (options.onProgress && it % 20 === 0) options.onProgress((0.9 * it) / iterations);
   }
 
   // The spread has no reason to keep the jumper's frame: turn it back, as nearly as a rotation can, onto
   // where the radial projection looks, so that the neck is still up and the chest still forward.
   alignTo(x, nodeStitch.map((s) => [start[3 * s], start[3 * s + 1], start[3 * s + 2]] as const));
 
-  // Every stitch follows the net: the three nodes nearest it in the knitting, weighted by nearness.
-  const cell = reach;
-  const key = (s: number) => `${Math.floor(P(s, 0) / cell)},${Math.floor(P(s, 1) / cell)},${Math.floor(P(s, 2) / cell)}`;
-  const buckets = new Map<string, number[]>();
-  nodeStitch.forEach((s, k) => {
-    const id = key(s);
-    if (!buckets.has(id)) buckets.set(id, []);
-    buckets.get(id)!.push(k);
-  });
-  const out = new Float32Array(garment.count * 3);
-  const best: [number, number][] = [];
-  for (const s of fabric) {
-    const [i, j, l] = [0, 1, 2].map((k) => Math.floor(P(s, k) / cell));
-    best.length = 0;
-    for (let di = -1; di <= 1; di++)
-      for (let dj = -1; dj <= 1; dj++)
-        for (let dl = -1; dl <= 1; dl++) {
-          for (const k of buckets.get(`${i + di},${j + dj},${l + dl}`) ?? []) {
-            const t = nodeStitch[k];
-            best.push([(P(s, 0) - P(t, 0)) ** 2 + (P(s, 1) - P(t, 1)) ** 2 + (P(s, 2) - P(t, 2)) ** 2, k]);
-          }
+  // Every stitch follows the net smoothly: each node reaches out through the knitting to twice the net's
+  // spacing, its pull fading to nothing there, and a stitch looks the way of the nodes that reach it, weighted.
+  const reach = 2 * spacing;
+  const sum = new Float64Array(garment.count * 3);
+  const weight = new Float64Array(garment.count);
+  const seen = new Float64Array(garment.count).fill(Infinity);
+  const touched: number[] = [];
+  for (let k = 0; k < n; k++) {
+    const s0 = nodeStitch[k];
+    seen[s0] = 0;
+    touched.push(s0);
+    queue.push(0, s0);
+    while (queue.size) {
+      const [d, s] = queue.pop();
+      if (d > seen[s]) continue;
+      const u = d / reach, w = (1 - u * u) ** 2;
+      sum[3 * s] += w * x[3 * k]; sum[3 * s + 1] += w * x[3 * k + 1]; sum[3 * s + 2] += w * x[3 * k + 2];
+      weight[s] += w;
+      for (let e = graph.start[s]; e < graph.start[s + 1]; e++) {
+        const t = graph.next[e], dt = d + graph.length[e];
+        if (dt < reach && dt < seen[t]) {
+          if (seen[t] === Infinity) touched.push(t);
+          seen[t] = dt;
+          queue.push(dt, t);
         }
-    best.sort((p, q) => p[0] - q[0]);
-    let vx = 0, vy = 0, vz = 0;
-    for (const [d2, k] of best.slice(0, 3)) {
-      const w = 1 / (d2 + 0.05);
-      vx += w * x[3 * k]; vy += w * x[3 * k + 1]; vz += w * x[3 * k + 2];
+      }
     }
-    if (!best.length) { vx = start[3 * s]; vy = start[3 * s + 1]; vz = start[3 * s + 2]; }
+    for (const s of touched) seen[s] = Infinity;
+    touched.length = 0;
+  }
+
+  const out = new Float32Array(garment.count * 3);
+  for (let s = 0; s < garment.count; s++) {
+    if (!isFabric(s)) continue;
+    let vx = sum[3 * s], vy = sum[3 * s + 1], vz = sum[3 * s + 2];
+    if (!weight[s]) {
+      // Nothing near enough through the knitting (a scrap cut off by ribbing): the node it belongs to, or the radial way.
+      const k = owner[s];
+      if (k >= 0) { vx = x[3 * k]; vy = x[3 * k + 1]; vz = x[3 * k + 2]; } else { vx = start[3 * s]; vy = start[3 * s + 1]; vz = start[3 * s + 2]; }
+    }
     const len = Math.hypot(vx, vy, vz) || 1;
     out[3 * s] = vx / len; out[3 * s + 1] = vy / len; out[3 * s + 2] = vz / len;
   }

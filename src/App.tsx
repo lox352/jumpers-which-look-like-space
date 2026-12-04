@@ -330,7 +330,7 @@ export function App() {
             )}
             {sky && (
               <p className="note">
-                {sky.lost > 0 && `${sky.lost} star${sky.lost === 1 ? "" : "s"} fall into the neck or a cuff. `}
+                {sky.lost > 0 && `${sky.lost} star${sky.lost === 1 ? "" : "s"} fall into the neck, the hem or a cuff. `}
                 {sky.hidden > 0 && `${sky.hidden} share a stitch with a brighter one and are left out.`}
               </p>
             )}
