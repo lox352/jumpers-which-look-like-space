@@ -19,16 +19,17 @@ describe("the jumper as Sweat Shop knits it", () => {
     const stitchesOf = (piece: number) => g.rounds.filter((r) => r.piece === piece);
 
     it(`gives each of our stitches its own, in order, and back (${construction})`, () => {
+      // Counted, and checked once: eighty thousand expectations are slow.
+      let wrong = 0;
       let previous = 0;
       for (let s = 0; s < g.count; s++) {
-        expect(k.ids[s]).toBeGreaterThan(previous);
-        expect(k.ours[k.ids[s]]).toBe(s);
+        if (!(k.ids[s] > previous) || k.ours[k.ids[s]] !== s) wrong++;
         previous = k.ids[s];
       }
       stitches.forEach((stitch, id) => {
-        expect(stitch.id).toBe(id);
-        for (const link of stitch.links) expect(link).toBeLessThan(id);
+        if (stitch.id !== id || stitch.links.some((link) => !(link < id))) wrong++;
       });
+      expect(wrong).toBe(0);
       expect(k.last).toBe(stitches.length - 1);
     });
 
