@@ -1,28 +1,45 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Garment, Stitch } from "../garment/garment";
-import { PIECE_NAMES, STITCH_WORDS, Step, beadWords, notesAfter, notesBefore, roundNumber, stepsFrom } from "../pattern/instructions";
-import { SWEATSHOP_PIECES, fromSweatShop, inYarns, knittingOf, toSweatShop } from "../pattern/sweatshop";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Garment } from "../garment/garment";
+import { beadWords } from "../pattern/instructions";
+import { SWEATSHOP_PATTERN, STITCH_NOTES, SWEATSHOP_PIECES, knittingFor, inYarns } from "../pattern/sweatshop";
 import { BEAD_SIZES, BEAD_TONES, Bead } from "../sky/chart";
 import { Stretch } from "../sky/embroidery";
 import SweatShopChart from "../sweatshop/ui/chart/Chart";
+import ViewTabs from "../sweatshop/ui/chart/ViewTabs";
 import { type ChartOverlay, defaultColours, laidOutPlaces, laidOutRows, paintRegion } from "../sweatshop/ui/chart/chart-painter";
 import { sceneFor } from "../sweatshop/ui/chart/view-scene";
-import { type Palette, inkOn } from "../sweatshop/reading/palette";
+import { faceAfter, holdsIn, needleChangesIn } from "../sweatshop/ui/chart/chart-marks";
+import KnittingPanel from "../sweatshop/ui/components/KnittingPanel";
+import { KeySheet } from "../sweatshop/ui/components/KnitKey";
+import Button from "../sweatshop/ui/components/ui/Button";
+import { countedAt, viewChart } from "../sweatshop/reading/counted";
+import { holdRegions as holdRegionsOf } from "../sweatshop/reading/holds";
+import { makeOnesAtMarkers } from "../sweatshop/reading/marker-routes";
+import { currentRun, positionOf, roundNames, roundWhats, totals, whereYouAre } from "../sweatshop/reading/progress";
+import { keyEntryAt } from "../sweatshop/reading/stitch-key";
+import { type ChartView, chartViews, viewFollowedAt } from "../sweatshop/reading/views";
+import type { Palette } from "../sweatshop/reading/palette";
 import type { ChartLayout } from "../sweatshop/reading/layout";
 
 /*
- * The chart a knitter knits from: Sweat Shop's own, brought over whole. The
- * whole jumper on one chart, the yoke and above it the body and both
- * sleeves side by side, every stitch over the stitch it was knitted into,
- * read from the foot up and each row from right to left. It is painted on
- * tiles as they come into view, closes up the columns and rows nothing in
- * view has a stitch in, pinches and zooms, and follows the knitting a
- * stitch at a time: see src/sweatshop/ui/chart.
+ * The chart a knitter knits from: Sweat Shop's chart page, brought over
+ * whole (its src/ui/components/Project.tsx). The jumper is written out as
+ * Sweat Shop's knitting is, every stitch and every step in the order it is
+ * worked - the cast-on and the join, the markers placed and taken off, the
+ * change of needles, the sleeves' stitches put on hold in the dividing round
+ * and taken up again to begin each sleeve, the bind-offs: see
+ * pattern/sweatshop.
+ *
+ * Its views, each its own chart, as tabs over it: from the neck down to the
+ * dividing round, the body, and each sleeve, the held stitches crosshatched
+ * while they wait. While you knit, the chart follows you a stitch at a time,
+ * and under it the knitting panel says what to do next, steps and all; while
+ * you look around, a bar says where the knitting is, with the key.
  *
  * Laid over it, the jumper's own: the beads on their stitches, the
  * embroidery from star to star, and the test sphere's colours in place of
- * the yarns. Under it, the knitting: where you are, what to do next and
- * how many of it.
+ * the yarns. A stitch with a bead is a run of its own in the panel, which
+ * says how to put the bead on.
  */
 
 interface Props {
@@ -37,9 +54,14 @@ interface Props {
   thread: string;
   /** In place of the yarns, a colour for each stitch: the test sphere. */
   colours?: string[];
-  /** How many stitches are knitted: given with onProgress, for a jumper being knitted. */
+  /**
+   * How far the knitting has got, as Sweat Shop counts it: the last stitch
+   * or step worked (see pattern/sweatshop's progressOf). Given with
+   * onProgress, for a jumper being knitted.
+   */
   progress?: number;
-  onProgress?: (progress: number) => void;
+  /** Given the new progress, and where that is in words, as the chart names it: "Body, round 80, stitch 12". */
+  onProgress?: (progress: number, where: string) => void;
   /** Whether to open on the knitting, a step at a time. */
   startOpen?: boolean;
   /** Not yet a jumper being knitted: what starting it does. */
@@ -49,12 +71,12 @@ interface Props {
 /** A bead's radius on the chart, as a share of a cell, by its size: the brightest stars the biggest. */
 const BEAD_SHARE = [0.42, 0.34, 0.26];
 
-/**
- * The embroidery as lines between the middles of stitches on the chart: each
- * stretch from one end to the other, but broken where it leaves one piece's
- * columns for another's - from the yoke onto a sleeve, say, which stands
- * beside the body on the chart and not where it is on the jumper.
- */
+/** How many taps back Undo goes: Sweat Shop's. */
+const UNDO_LIMIT = 100;
+
+/** How near the knitting is to a view of the chart, in stitches, for it to be laid out ahead: Sweat Shop's. */
+const AHEAD_OF_VIEW = 600;
+
 /**
  * How far apart on the chart two stitches next to each other along a stretch
  * can be, in cells, and still be the same piece's: a stretch steps up to
@@ -64,7 +86,12 @@ const BEAD_SHARE = [0.42, 0.34, 0.26];
  */
 const APART = 6;
 
-const embroideryPairs = (stretches: Stretch[], layout: ChartLayout): ChartOverlay["lines"] & object => {
+/**
+ * The embroidery as lines between the middles of stitches on the chart: each
+ * stretch from one end to the other, but broken where it leaves the view, or
+ * one piece's columns for another's.
+ */
+const embroideryPairs = (stretches: Stretch[], layout: ChartLayout, ids: Int32Array): ChartOverlay["lines"] & object => {
   const pairs: [number, number][] = [];
   let across = 0;
   let down = 0;
@@ -82,7 +109,7 @@ const embroideryPairs = (stretches: Stretch[], layout: ChartLayout): ChartOverla
       from = -1;
     };
     for (const s of stitches) {
-      const id = toSweatShop(s);
+      const id = ids[s];
       const cell = layout.cells.get(id);
       if (!cell) { close(prev); prev = -1; continue; }
       const before = prev >= 0 ? layout.cells.get(prev) : undefined;
@@ -95,9 +122,32 @@ const embroideryPairs = (stretches: Stretch[], layout: ChartLayout): ChartOverla
   return { pairs, colour: "", across: Math.ceil(across) + 1, down: down + 1 };
 };
 
+/** "Under 1%", "3%": how far through, never rounded up to done. Sweat Shop's. */
+const percentKnitted = (worked: number, percent: number) => `${worked > 0 && percent < 1 ? "Under 1" : Math.floor(percent)}%`;
+
+/**
+ * Under the chart while you look around it and are not knitting: where the
+ * knitting is, the key, and the way back to the needles. Sweat Shop's.
+ */
+function LookBar({ percent, worked, where, finished, onKnit, onKey }: {
+  percent: number; worked: number; where: string; finished: boolean; onKnit: () => void; onKey: () => void;
+}) {
+  return (
+    <section className="stage-bar look-bar" aria-label="Your progress">
+      <div className="stage-bar-text">
+        <strong>{finished ? "Finished" : where}</strong>
+        <span className="quiet">{finished ? "100%" : percentKnitted(worked, percent)} knitted</span>
+      </div>
+      <Button variant="quiet" onClick={onKey}>Key</Button>
+      <Button variant="primary" onClick={onKnit}>{finished ? "See the last stitch" : worked > 0 ? "Keep knitting" : "Start knitting"}</Button>
+    </section>
+  );
+}
+
 export function Chart(props: Props) {
   const { garment: g, yarn, beads, embroidery, night, milky, thread, colours, constellationOf, onProgress, onStart } = props;
   const knittable = !!onProgress;
+  const progress = props.progress ?? 0;
   const [knitting, setKnitting] = useState(() => knittable && !!props.startOpen);
   // Knitting, the chart and its steps are all there is: on a phone they fill the screen, and the page under them stays put.
   useEffect(() => {
@@ -105,87 +155,164 @@ export function Chart(props: Props) {
     document.documentElement.classList.add("knitting-open");
     return () => document.documentElement.classList.remove("knitting-open");
   }, [knitting]);
-  const next = props.progress ?? 0;
-  const latest = useRef(next);
-  latest.current = next;
-  const history = useRef<number[]>([]);
 
-  // The knitting as Sweat Shop reads it, laid out once for the jumper; a new sky changes only its yarns.
-  const base = useMemo(() => knittingOf(g), [g]);
-  const stitches = useMemo(() => inYarns(base.stitches, yarn), [base, yarn]);
+  // ---- the knitting, as Sweat Shop reads it: worked out once for the jumper; a new sky changes only its yarns.
+  const base = useMemo(() => knittingFor(g), [g]);
+  const built = base.built;
+  const stitches = useMemo(() => inYarns(base, yarn), [base, yarn]);
+  const { view: counted, index: countedIndex } = countedAt(SWEATSHOP_PATTERN as never, built, progress);
+  const beadAt = useMemo(() => new Map(beads.map((b) => [b.stitch, b])), [beads]);
+  // Each bead's stitch a run of its own: see RoundIndex.alone.
+  const alone = useMemo(() => new Set(beads.map((b) => base.ids[b.stitch])), [beads, base]);
+  const index = useMemo(() => ({ ...countedIndex, alone }), [countedIndex, alone]);
+  const holdRegions = useMemo(() => holdRegionsOf(built.stitches, built.holds), [built]);
+  const views = useMemo(() => chartViews(built, SWEATSHOP_PIECES), [built]);
+  const following = viewFollowedAt(views, built, progress);
+
+  /*
+   * Which of the chart's views it shows: the one the knitting is in while you
+   * knit, and otherwise the one you pick. The tabs are the views of the
+   * finished pattern; part way through the dividing round the knitting is on
+   * a stage on the way to the next of them, and its tab is that view's.
+   */
+  const [chosenView, setChosenView] = useState<string>();
+  useEffect(() => {
+    if (knitting) setChosenView(undefined);
+  }, [knitting]);
+  const knittingIn = views[following];
+  const finished = useMemo(() => views.filter((one) => !one.stageOf), [views]);
+  const tabOf = (view?: ChartView) => view?.stageOf ?? view?.id;
+  const chosen = !knitting ? views.find((one) => one.id === chosenView) : undefined;
+  const shownView = chosen && chosen.id !== tabOf(knittingIn) ? chosen : knittingIn;
+  const chart = shownView ? viewChart(built, counted, shownView) : { layout: counted.layout, markers: counted.markers };
+  const nextView = useMemo(
+    () => (knitting ? views.filter((one) => one.begins > progress).sort((a, b) => a.begins - b.begins)[0] : undefined),
+    [knitting, views, progress],
+  );
+
+  const names = useMemo(() => roundNames(index), [index]);
+  const whats = useMemo(() => roundWhats(index), [index]);
+  const makeOnes = useMemo(() => makeOnesAtMarkers({ stitches, knitting: built.knitting }), [stitches, built.knitting]);
+  const counts = totals(index, progress);
+  const position = positionOf(stitches, progress, index);
+  const run = currentRun(stitches, progress, index);
+  const face = faceAfter([], progress);
+  const currentStitch = run ? keyEntryAt(stitches, run.startId, STITCH_NOTES)?.id : undefined;
+
+  /*
+   * The view the knitting comes to next, laid out a moment ahead while it is
+   * near, and its chart made: a sleeve put on hold takes the chart to what is
+   * left on the needles, and laying that out in the tap is slow on a phone.
+   */
+  const ahead = nextView && nextView.begins - progress <= AHEAD_OF_VIEW ? nextView : undefined;
+  useEffect(() => {
+    if (!ahead) return;
+    let timer = setTimeout(() => {
+      const { layout, markers } = viewChart(built, counted, ahead);
+      timer = setTimeout(() => {
+        sceneFor(layout, { stitches, rounds: counted.rounds, face, markers, names, pieces: SWEATSHOP_PIECES, holdRegions });
+      }, 50);
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [ahead, built, counted, stitches, face, names, holdRegions]);
+
+  // ---- progress, and taking it back
+  const [history, setHistory] = useState<number[]>([]);
+  const latest = useRef(progress);
+  latest.current = progress;
+  const go = useCallback((to: number) => {
+    latest.current = to;
+    const at = positionOf(stitches, to, { ...countedAt(SWEATSHOP_PATTERN as never, built, to).index, alone });
+    onProgress?.(to, at.finished ? "Knitted" : to <= 0 ? "Not started" : `${whereYouAre(at)}, stitch ${at.stitchInRound}`);
+  }, [onProgress, stitches, built, alone]);
+  const setProgress = useCallback((next: number) => {
+    if (!onProgress) return;
+    const from = latest.current;
+    const to = Math.max(0, Math.min(base.last, next));
+    if (to === from) return;
+    go(to);
+    setHistory((past) => [...past.slice(-(UNDO_LIMIT - 1)), from]);
+  }, [onProgress, base.last, go]);
+  const undo = useCallback(() => {
+    const previous = history.at(-1);
+    if (previous === undefined || !onProgress) return;
+    go(previous);
+    setHistory((past) => past.slice(0, -1));
+  }, [history, onProgress, go]);
+
+  /*
+   * Opening or closing the knitting rearranges everything around the chart:
+   * hold the chart where it is on screen rather than letting it jump, by its
+   * top right corner. Sweat Shop's.
+   */
+  const held = useRef<{ right: number; top: number }>();
+  const toggle = (open: boolean) => {
+    const sheet = document.querySelector(".chart-sheets");
+    if (sheet) {
+      const box = sheet.getBoundingClientRect();
+      held.current = { right: box.right, top: box.top };
+    }
+    setKnitting(open);
+  };
+  useLayoutEffect(() => {
+    const was = held.current;
+    held.current = undefined;
+    const sheet = document.querySelector(".chart-sheets");
+    const scroller = sheet?.closest<HTMLElement>(".chart-scroll");
+    if (!was || !sheet || !scroller) return;
+    const now = sheet.getBoundingClientRect();
+    scroller.scrollTop += now.top - was.top;
+    scroller.scrollLeft += now.right - was.right;
+  }, [knitting]);
+
+  // The full key, over the lower part of the screen.
+  const [keyOpen, setKeyOpen] = useState(false);
+  const closeKey = useCallback(() => setKeyOpen(false), []);
+  useEffect(() => setKeyOpen(false), [knitting]);
+
+  // ---- the jumper's own, over the chart
   const palette: Palette = useMemo(() => ({
     A: { name: "Night", hex: night, approximate: false },
     B: { name: "Milky Way", hex: milky, approximate: false },
   }), [night, milky]);
-  const beadAt = useMemo(() => new Map(beads.map((b) => [b.stitch, b])), [beads]);
+  const dots = useMemo(
+    () => new Map(beads.map((b) => [base.ids[b.stitch], { fill: BEAD_TONES[b.tone].colour, size: BEAD_SHARE[b.size] ?? 0.3 }])),
+    [beads, base],
+  );
+  const colour = useMemo(() => (colours ? (id: number) => (base.ours[id] >= 0 ? colours[base.ours[id]] : undefined) : undefined), [colours, base]);
   const overlay: ChartOverlay = useMemo(() => {
-    const lines = embroideryPairs(embroidery, base.layout);
-    return {
-      colour: colours ? (id: number) => colours[fromSweatShop(id)] : undefined,
-      dots: new Map(beads.map((b) => [toSweatShop(b.stitch), { fill: BEAD_TONES[b.tone].colour, size: BEAD_SHARE[b.size] ?? 0.3 }])),
-      lines: lines.pairs.length > 0 ? { ...lines, colour: thread } : undefined,
-    };
-  }, [beads, embroidery, base, colours, thread]);
-
-  const where = useCallback((s: number) => {
-    const r = g.rounds[g.round[s]];
-    return { piece: PIECE_NAMES[r.piece], round: roundNumber(g, g.round[s]), of: g.rounds.filter((x) => x.piece === r.piece).length, stitch: s - r.start + 1, stitches: r.length };
-  }, [g]);
-  const yarnName = (y: number) => (y ? "Milky Way" : "Night");
-  const yarnHex = (y: number) => (y ? milky : night);
-
-  // ---- the knitting
-  const steps = useMemo(() => (next < g.count ? stepsFrom(g, yarn, beadAt, next, 7) : []), [g, yarn, beadAt, next]);
-  const go = useCallback((to: number) => {
-    if (!onProgress) return;
-    history.current.push(latest.current);
-    if (history.current.length > 500) history.current.shift();
-    latest.current = Math.max(0, Math.min(g.count, to));
-    onProgress(latest.current);
-  }, [g.count, onProgress]);
-  const undo = useCallback(() => {
-    if (!onProgress) return;
-    const back = history.current.pop();
-    latest.current = back !== undefined ? back : Math.max(0, latest.current - 1);
-    onProgress(latest.current);
-  }, [onProgress]);
-  const done = useCallback(() => { if (steps[0]) go(steps[0].stitch + steps[0].count); }, [steps, go]);
-  const roundDone = useCallback(() => {
-    if (next >= g.count) return;
-    const r = g.rounds[g.round[next]];
-    go(r.start + r.length);
-  }, [g, next, go]);
-  useEffect(() => {
-    if (!knitting) return;
-    const key = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement)?.closest?.("input, textarea, select")) return;
-      if (e.key === " " || e.key === "Enter") { e.preventDefault(); done(); }
-      else if (e.key === "Backspace") { e.preventDefault(); undo(); }
-    };
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
-  }, [knitting, done, undo]);
-  // Sweat Shop's progress is the last stitch worked, counted from its stitch 0, which is no stitch: the number of ours knitted.
-  const jump = useCallback((progress: number) => { if (!knittable) return; go(progress); setKnitting(true); }, [go, knittable]);
+    const lines = embroideryPairs(embroidery, chart.layout, base.ids);
+    return { colour: colour as ChartOverlay["colour"], dots, lines: lines.pairs.length > 0 ? { ...lines, colour: thread } : undefined };
+  }, [embroidery, chart.layout, base, colour, dots, thread]);
 
   const pickerNote = useCallback((id: number) => {
-    const s = fromSweatShop(id);
-    if (s < 0 || s >= g.count) return null;
+    const s = base.ours[id];
+    if (s === undefined || s < 0) return null;
     const sky = constellationOf?.(s);
     const bead = beadAt.get(s);
-    const w = where(s);
+    if (!sky && !bead) return null;
     return (
       <div className="picker-sky">
-        <p>{w.piece}, round {w.round}, stitch {w.stitch} of {w.stitches}{g.stitch[s] === Stitch.M1L ? ": M1L" : g.stitch[s] === Stitch.M1R ? ": M1R" : ""}.</p>
         {bead && <p>A bead: {beadWords(bead)}.</p>}
         {sky && <p className="stitch-sky">In {sky}</p>}
       </div>
     );
-  }, [g, beadAt, constellationOf, where]);
+  }, [base, beadAt, constellationOf]);
+
+  const aloneNote = useCallback((id: number) => {
+    const bead = beadAt.get(base.ours[id]);
+    if (!bead) return undefined;
+    return {
+      said: `With a ${BEAD_TONES[bead.tone].name.toLowerCase()} bead`,
+      how: `${beadWords(bead)}. Slide it onto the stitch with a fine crochet hook, put the stitch back on the left needle, and knit it.`,
+    };
+  }, [base, beadAt]);
 
   const download = () => {
     const cell = 12;
-    const { layout, scene } = sceneFor(base.layout, { stitches, rounds: base.rounds, face: "right", names: base.names, pieces: SWEATSHOP_PIECES });
+    const lines = embroideryPairs(embroidery, counted.layout, base.ids);
+    const whole: ChartOverlay = { ...overlay, lines: lines.pairs.length > 0 ? { ...lines, colour: thread } : undefined };
+    const { layout, scene } = sceneFor(counted.layout, { stitches, rounds: counted.rounds, face: "right", markers: counted.markers, names, pieces: SWEATSHOP_PIECES });
     const { left, width } = laidOutPlaces(layout.columns, cell);
     const { top, height } = laidOutRows(layout.rows, cell);
     const margin = 2 * cell;
@@ -198,7 +325,7 @@ export function Chart(props: Props) {
     ctx.fillRect(0, 0, c.width, c.height);
     ctx.translate(margin, margin);
     paintRegion(ctx, { x: -margin, y: -margin, width: c.width, height: c.height }, scene, {
-      cell, left, width, top, height, palette, progress: 0, hatch: [], onHold: [], overlay,
+      cell, left, width, top, height, palette, progress: 0, hatch: [], onHold: [], overlay: whole,
       colours: { ...defaultColours, ground: "#ffffff", paper: "#ffffff" }, ratio: 1, numbers: true,
     });
     c.toBlob((blob) => {
@@ -211,191 +338,116 @@ export function Chart(props: Props) {
     });
   };
 
+  const tabs = finished.length > 1 && shownView && (
+    <ViewTabs views={finished} shown={tabOf(shownView)!} current={knittable ? tabOf(knittingIn) : undefined} onShow={setChosenView} />
+  );
+
   return (
-    <div className={`chart${knitting ? " is-knitting" : ""}`}>
-      <div className="chart-tools">
-        <span className="quiet chart-hint">Pinch or ctrl-scroll to zoom; tap a stitch for what it is.</span>
-        <button className="link" onClick={download}>Download PNG</button>
-      </div>
+    <div className={`chart${knitting ? " is-knitting" : " is-looking"}`} data-view={shownView?.id}>
+      {!knitting && (
+        <div className="chart-tools">
+          {tabs}
+          <button className="link" onClick={download}>Download PNG</button>
+        </div>
+      )}
 
       <div className="chart-body">
         <SweatShopChart
+          key={shownView?.id}
           stitches={stitches}
-          rounds={base.rounds}
-          layout={base.layout}
+          rounds={counted.rounds}
+          layout={chart.layout}
+          markers={chart.markers}
           palette={palette}
-          progress={next}
+          progress={progress}
           follow={knitting}
-          followAt={0.3}
-          onJump={knittable ? jump : undefined}
-          labels={base.labels}
-          names={base.names}
+          onJump={knitting ? setProgress : undefined}
+          labels={whats}
+          names={names}
+          stitchNotes={STITCH_NOTES}
           pieces={SWEATSHOP_PIECES}
-          kinds={base.kinds}
-          roundPieces={base.roundPieces}
+          kinds={counted.kinds}
+          roundPieces={counted.pieces}
+          holdRegions={holdRegions}
           overlay={overlay}
           pickerNote={pickerNote}
-          markers={base.markers}
         />
       </div>
 
-      <div className="knitting">
-        {!knittable ? (
-          <div className="knitting-closed">
-            <div>
-              <strong>Knit along</strong>
-              <span className="quiet"> Start knitting it, and the chart follows you round a stitch at a time.</span>
-            </div>
-            {onStart && <button className="button" onClick={onStart}>Start knitting</button>}
-          </div>
-        ) : !knitting ? (
-          <div className="knitting-closed">
-            <div>
-              <strong>{next > 0 ? (next >= g.count ? "Knitted" : `${Math.round((next / g.count) * 100)}% knitted`) : "Knit along"}</strong>
-              <span className="quiet">
-                {next > 0 && next < g.count ? ` ${where(next).piece}, round ${where(next).round}, stitch ${where(next).stitch}` : " The chart follows you, a step at a time."}
-              </span>
-            </div>
-            <button className="button" onClick={() => setKnitting(true)}>{next > 0 && next < g.count ? "Carry on" : next >= g.count ? "Look back" : "Start knitting"}</button>
-          </div>
-        ) : (
-          <KnitPanel
-            g={g}
-            next={next}
-            steps={steps}
-            where={next < g.count ? where(next) : undefined}
-            yarnName={yarnName}
-            yarnHex={yarnHex}
-            onDone={done}
-            onRound={roundDone}
-            onUndo={undo}
-            onRestart={() => go(0)}
-            onClose={() => setKnitting(false)}
-          />
-        )}
-      </div>
-
-      {!knitting && <ChartKey night={night} milky={milky} thread={thread} embroidered={embroidery.length > 0} />}
-    </div>
-  );
-}
-
-interface Where { piece: string; round: number; of: number; stitch: number; stitches: number }
-
-/**
- * A step as a chip in its yarn: how many, or, for a stitch with a bead, the
- * bead itself on the yarn, in its tone and at its size, as the chart shows it.
- */
-function Swatch({ hex, bead, children }: { hex: string; bead?: Bead; children?: React.ReactNode }) {
-  if (bead) {
-    const tone = BEAD_TONES[bead.tone];
-    return (
-      <span className="run run-bead" style={{ background: hex }} role="img" aria-label={`1 stitch with a ${tone.name.toLowerCase()} bead`}>
-        <span style={{ background: tone.colour, width: `${2 * (BEAD_SHARE[bead.size] ?? 0.3) * 100}%` }} />
-      </span>
-    );
-  }
-  return <span className="run" style={{ background: hex, color: inkOn(hex) }}>{children}</span>;
-}
-
-function stepWords(step: Step, yarnName: (y: number) => string) {
-  const { code, count, bead } = step;
-  const yarn = yarnName(step.yarn);
-  if (step.rib) return `Rib ${count}: ${code === Stitch.Purl ? "p1, k1" : "k1, p1"} in ${yarn}`;
-  if (bead) return `${code === Stitch.Purl ? "Purl" : "Knit"} 1 in ${yarn}, with a bead`;
-  switch (code) {
-    case Stitch.Knit: return `Knit ${count} in ${yarn}`;
-    case Stitch.Purl: return `Purl ${count} in ${yarn}`;
-    case Stitch.CastOn: return `Cast on ${count} in ${yarn}`;
-    case Stitch.PickUp: return `Pick up and knit ${count} in ${yarn}`;
-    default: return `${STITCH_WORDS[code].short} in ${yarn}`;
-  }
-}
-
-function KnitPanel(p: {
-  g: Garment;
-  next: number;
-  steps: Step[];
-  where?: Where;
-  yarnName: (y: number) => string;
-  yarnHex: (y: number) => string;
-  onDone: () => void;
-  onRound: () => void;
-  onUndo: () => void;
-  onRestart: () => void;
-  onClose: () => void;
-}) {
-  const { g, next, steps, where } = p;
-  const step = steps[0];
-  const before = step ? notesBefore(g, step.stitch) : [];
-  const after = step ? notesAfter(g, step.stitch + step.count - 1) : [];
-  return (
-    <div className="knit-panel">
-      <div className="knit-bar" aria-hidden="true"><span style={{ width: `${(next / g.count) * 100}%` }} /></div>
-      <button className="knit-close" onClick={p.onClose} aria-label="Fold the knitting away">⌄</button>
-      {!step || !where ? (
-        <div className="knit-step">
-          <strong className="knit-what">Every stitch is knitted.</strong>
-          <p className="quiet">What's left, the finishing and the embroidery, is under The jumper.</p>
-          <div className="knit-actions"><button className="button ghost" onClick={p.onUndo}>Undo</button><button className="button ghost" onClick={p.onRestart}>Start again</button></div>
-        </div>
+      {knitting ? (
+        <KnittingPanel
+          stitches={stitches}
+          index={index}
+          palette={palette}
+          progress={progress}
+          setProgress={setProgress}
+          onStop={() => toggle(false)}
+          canUndo={history.length > 0}
+          onUndo={undo}
+          notes={STITCH_NOTES}
+          onOpenKey={() => setKeyOpen(true)}
+          makeOnesAtMarkers={makeOnes}
+          aloneNote={aloneNote}
+        />
+      ) : knittable ? (
+        <LookBar
+          percent={counts.percent}
+          worked={counts.worked}
+          where={whereYouAre(position)}
+          finished={position.finished}
+          onKnit={() => toggle(true)}
+          onKey={() => setKeyOpen(true)}
+        />
       ) : (
-        <>
-          <p className="knit-where">
-            <strong>{where.piece}</strong>, round {where.round} of {where.of} · stitch {where.stitch} of {where.stitches}
-          </p>
-          {before.map((n) => <p key={n} className="knit-note">{n}</p>)}
-          <div className="knit-step">
-            <Swatch hex={p.yarnHex(step.yarn)} bead={step.bead}>{step.count}</Swatch>
-            <div>
-              <strong className="knit-what">{stepWords(step, p.yarnName)}</strong>
-              {step.bead && (
-                <span className="quiet">
-                  Bead: {beadWords(step.bead)}. Slide it onto the stitch with a fine crochet hook, put the stitch back on the left needle, and knit it.
-                </span>
-              )}
-              {!step.bead && step.code !== Stitch.Knit && step.code !== Stitch.Purl && <span className="quiet">{STITCH_WORDS[step.code].long}.</span>}
-              {after.map((n) => <span key={n} className="quiet"> Then: {n}</span>)}
-            </div>
+        <section className="stage-bar look-bar" aria-label="Knit along">
+          <div className="stage-bar-text">
+            <strong>Knit along</strong>
+            <span className="quiet">Start knitting it, and the chart follows you, a step at a time.</span>
           </div>
-          <div className="knit-coming" aria-label="Coming next">
-            {steps.slice(1).map((s) => (
-              <span key={s.stitch} title={stepWords(s, p.yarnName)}>
-                <Swatch hex={p.yarnHex(s.yarn)} bead={s.bead}>{s.code === Stitch.Knit || s.code === Stitch.Purl || s.rib ? s.count : STITCH_WORDS[s.code].short.split(" ")[0]}</Swatch>
-              </span>
-            ))}
-          </div>
-          <div className="knit-actions">
-            <button className="button" onClick={p.onDone}>Done</button>
-            <button className="button ghost" onClick={p.onRound}>Round done</button>
-            <button className="button ghost" onClick={p.onUndo} disabled={next === 0}>Undo</button>
-          </div>
-          <p className="knit-keys">Space or Enter: done · Backspace: undo</p>
-        </>
+          <Button variant="quiet" onClick={() => setKeyOpen(true)}>Key</Button>
+          {onStart && <Button variant="primary" onClick={onStart}>Start knitting</Button>}
+        </section>
+      )}
+
+      {keyOpen && (
+        <KeySheet
+          stitches={stitches}
+          palette={palette}
+          notes={STITCH_NOTES}
+          current={currentStitch}
+          needles={needleChangesIn(stitches, built.rounds, names)}
+          holds={holdsIn(stitches, built.rounds, SWEATSHOP_PIECES)}
+          face={face}
+          onClose={closeKey}
+        >
+          <JumperKey night={night} thread={thread} embroidered={embroidery.length > 0} beads={beads.length > 0} />
+        </KeySheet>
       )}
     </div>
   );
 }
 
-
-function ChartKey({ night, milky, thread, embroidered }: { night: string; milky: string; thread: string; embroidered: boolean }) {
+/** The key to what the jumper lays over Sweat Shop's chart: its beads, by tone and size, and its embroidery. */
+function JumperKey({ night, thread, embroidered, beads }: { night: string; thread: string; embroidered: boolean; beads: boolean }) {
+  if (!beads && !embroidered) return null;
   const cell = (fill: string, children?: React.ReactNode) => (
     <svg viewBox="0 0 16 16" className="key-cell" aria-hidden="true"><rect width="16" height="16" fill={fill} />{children}</svg>
   );
   return (
-    <ul className="chart-key">
-      <li>{cell(night)}Night</li>
-      <li>{cell(milky)}Milky Way</li>
-      {BEAD_TONES.map((t, i) => (
-        <li key={t.name} title={t.note}>
-          {cell(night, <circle cx="8" cy="8" r="5" fill={t.colour} stroke="rgba(0,0,0,.55)" />)}
-          {i === 0 ? `bead: ${t.name.toLowerCase()}` : t.name.toLowerCase()}
-        </li>
-      ))}
-      {embroidered && (
-        <li>{cell(night, <><path d="M1 14 L15 2" stroke="rgba(0,0,0,.55)" strokeWidth="4.5" strokeLinecap="round" /><path d="M1 14 L15 2" stroke={thread} strokeWidth="2.6" strokeLinecap="round" /></>)}embroidery</li>
-      )}
-      <li className="key-sizes">{BEAD_SIZES.map((b) => b.name).join(" · ")}: larger dots for brighter stars</li>
-    </ul>
+    <>
+      <h3 className="jumper-key-head">Over the stitches</h3>
+      <ul className="chart-key">
+        {beads && BEAD_TONES.map((t, i) => (
+          <li key={t.name} title={t.note}>
+            {cell(night, <circle cx="8" cy="8" r="5" fill={t.colour} stroke="rgba(0,0,0,.55)" />)}
+            {i === 0 ? `bead: ${t.name.toLowerCase()}` : t.name.toLowerCase()}
+          </li>
+        ))}
+        {embroidered && (
+          <li>{cell(night, <><path d="M1 14 L15 2" stroke="rgba(0,0,0,.55)" strokeWidth="4.5" strokeLinecap="round" /><path d="M1 14 L15 2" stroke={thread} strokeWidth="2.6" strokeLinecap="round" /></>)}embroidery, once it is knitted</li>
+        )}
+        {beads && <li className="key-sizes">{BEAD_SIZES.map((b) => b.name).join(" · ")}: larger dots for brighter stars</li>}
+      </ul>
+    </>
   );
 }

@@ -126,8 +126,16 @@ To be served at <https://jumpers.whichlooklike.space>.
   the line comes back.
 - **Chart:** Sweat Shop's own chart, its code brought over whole
   (`src/sweatshop`, from the sweat-shop repository) and fed this jumper's
-  stitches by `src/pattern/sweatshop.ts`. The whole jumper is on one chart:
-  the yoke, with the body and both sleeves side by side above it. Every
+  stitches by `src/pattern/sweatshop.ts`. That writes the jumper out as
+  Sweat Shop writes a sweater: every stitch and every step, in the order
+  it is worked. The neck is cast on and joined in the round, with a marker
+  for its start. Raglan markers are placed, and taken off in the dividing
+  round. Needles change between the rib and the colourwork. In the
+  dividing round each sleeve's stitches go on hold, and the underarm is
+  cast on in their place. Each sleeve begins by taking its held stitches
+  up again and picking up the underarm. The hem and cuffs are bound off.
+  The chart has Sweat Shop's views, as tabs over it: from the neck, the
+  body, and each sleeve. Held stitches are crosshatched while they wait. Every
   stitch stands over the stitch it was knitted into, so a column of the
   chart is a column of the knitting. It is read from the foot up and from
   right to left. It is painted on tiles as they come into view, so it
@@ -167,12 +175,20 @@ To be served at <https://jumpers.whichlooklike.space>.
   Knitting followed before jumpers were kept as jumpers is taken in once,
   as a jumper of its own, if the design last worked on is the one it was
   for.
-- **Knitting along:** a jumper opens on its knitting, or tap any stitch
-  and knit up to it. On a phone, knitting takes the whole screen, as in
-  Sweat Shop: the chart above, the panel below. The panel says where you are and what to do next. It gives how many
-  stitches of that colour come before a change, each bead and how to place
-  it, and the steps that are not stitches: casting on, putting a sleeve on
-  hold, picking up. The chart follows you and veils what is done.
+- **Knitting along:** Sweat Shop's chart page and knitting panel. A
+  jumper opens on its knitting, or tap any stitch and knit up to it. On a
+  phone, knitting takes the whole screen: the chart above, the panel
+  below. The panel says where you are and what to do next: how many
+  stitches of that colour come before a change, where to catch a long
+  float, and each bead and how to put it on (a bead's stitch is a run of
+  its own). It stops at every step that is not a stitch: join in the
+  round, place or take off a marker, change needles, put a sleeve's
+  stitches on hold, begin a sleeve. Each step is a tap of its own, and
+  Undo takes any of them back. The chart follows you, veils what is done,
+  and moves to the view you are knitting in. Stop knitting, and a bar
+  under the chart says where you are, with the key. Progress is kept as
+  Sweat Shop counts it, steps and all; a jumper kept before the steps
+  were counted carries on from the same stitch.
 - **Pattern:** in the designer, the rest, ready to print. It has the sizes, materials (yarn,
   needles, beads by size and tone, thread) and tension. It explains how to
   read the chart and gives every round of the shaping in words, checked

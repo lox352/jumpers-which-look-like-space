@@ -68,6 +68,8 @@ export type StitchType =
   | "p1"
   | "k1tbl"
   | "m1"
+  // This site's own, beside Sweat Shop's: a make-one leaning right, where a pattern has both, as a raglan's lines do.
+  | "m1r"
   | "kfb"
   | "kbf"
   | "k2tog"

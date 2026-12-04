@@ -65,7 +65,7 @@ export const Swatch: React.FC<{ entry: KeyEntry }> = ({ entry }) => {
             <Cell x={1} mark={forkMark(entry.id === "kbf" ? -0.5 : 0.5, [0.5, -0.5], purled)} />
           </>
         )
-      ) : entry.id === "m1" || entry.id === "m1p" ? (
+      ) : entry.id === "m1" || entry.id === "m1r" || entry.id === "m1p" ? (
         <Cell x={0} mark={makeOneMark(entry.lean, entry.id === "m1p")} />
       ) : entry.id === "castOnUnderarm" ? (
         <Cell x={0} mark={castOnPartWayMark} />

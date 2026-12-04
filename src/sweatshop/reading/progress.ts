@@ -54,6 +54,12 @@ export interface RoundIndex {
    * marker-routes' markersPassed.
    */
   markerAfter?: Map<number, string>;
+  /**
+   * Stitches worked as runs of their own, one at a time: a jumper's beads,
+   * each slid onto its stitch as it is knitted. A run stops before one and
+   * after it.
+   */
+  alone?: Set<number>;
 }
 
 export const indexRounds = (
@@ -387,10 +393,11 @@ export const currentRun = (
   // Up to a marker part way along, and no further: the run takes you to it.
   const stops = index.markerAfter;
   const markerAt = (id: number) => (stops?.has(id) ? { marker: stops.get(id)! } : {});
+  const alone = index.alone;
   let endId = startId;
-  for (let id = startId + 1; !stops?.has(endId); id++) {
+  for (let id = startId + 1; !stops?.has(endId) && !alone?.has(endId); id++) {
     const candidate = stitches[id];
-    if (!alongside(candidate) || candidate.type !== type) break;
+    if (!alongside(candidate) || candidate.type !== type || alone?.has(id)) break;
     endId = id;
   }
 
@@ -403,13 +410,13 @@ export const currentRun = (
    */
   const partner = ribPartner[type];
   const knits = endId - startId + 1;
-  if (partner && knits <= 3) {
+  if (partner && knits <= 3 && !alone?.has(startId)) {
     let purls = 0;
     while (purls < 4 && alongside(stitches[endId + 1 + purls]) && stitches[endId + 1 + purls].type === partner) purls++;
     if (purls >= 1 && purls <= 3) {
       const unit = [...Array<KindId>(knits).fill(type), ...Array<KindId>(purls).fill(partner)];
       let end = startId;
-      for (let id = startId; alongside(stitches[id]) && stitches[id].type === unit[(id - startId) % unit.length]; id++) {
+      for (let id = startId; alongside(stitches[id]) && stitches[id].type === unit[(id - startId) % unit.length] && !(id > startId && alone?.has(id)); id++) {
         end = id;
         if (stops?.has(id)) break;
       }

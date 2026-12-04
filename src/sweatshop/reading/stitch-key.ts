@@ -151,6 +151,17 @@ const standard: Record<KeyId, Omit<KeyEntry, "note">> = {
       "and the next from front to back, and knit it through the back loop. " +
       "A new stitch between two, with none below it.",
   },
+  m1r: {
+    id: "m1r",
+    type: "m1r",
+    abbreviation: "m1r",
+    label: "Make one right",
+    how:
+      "With the left needle, lift the strand between the stitch just worked " +
+      "and the next from back to front, and knit it through the front loop. " +
+      "A new stitch between two, with none below it, leaning right.",
+    lean: "right",
+  },
   k2tog: {
     id: "k2tog",
     type: "k2tog",
@@ -315,7 +326,7 @@ const standard: Record<KeyId, Omit<KeyEntry, "note">> = {
 };
 
 const order: KeyId[] = [
-  "castOn", "castOnUnderarm", "join", "k1", "p1", "k1tbl", "p1tbl", "kfb", "pbf", "kbf", "pfb", "m1", "m1p", "k2tog", "p2tog",
+  "castOn", "castOnUnderarm", "join", "k1", "p1", "k1tbl", "p1tbl", "kfb", "pbf", "kbf", "pfb", "m1", "m1r", "m1p", "k2tog", "p2tog",
   "ssk", "ssp", "s2kp", "s2pp", "sk2p", "p2sps", "sl1po", "pickUp", "pickUpPurl", "bindOff", "bindOffPurl",
 ];
 
@@ -375,7 +386,7 @@ const entryFor = (id: KeyId, notes: Notes, joinsAfterCastOn: boolean): KeyEntry 
     steps: note?.steps ?? base.steps,
     alternative: note?.alternative ?? base.alternative,
     note: note?.note,
-    lean: note?.lean,
+    lean: note?.lean ?? base.lean,
   };
 };
 

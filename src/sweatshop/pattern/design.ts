@@ -160,6 +160,7 @@ export type StitchKeyId =
   | "kfb"
   | "kbf"
   | "m1"
+  | "m1r"
   | "k2tog"
   | "ssk"
   | "s2kp"

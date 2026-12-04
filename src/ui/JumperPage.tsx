@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { PIECE_NAMES, roundNumber } from "../pattern/instructions";
+import { knittingFor, oursKnitted, progressOf } from "../pattern/sweatshop";
 import { floats, metres } from "../sky/chart";
 import { Stretch, threadMetres } from "../sky/embroidery";
 import { Design, designAt, toAddress } from "../state";
@@ -9,7 +10,7 @@ import { Finishing, MadeOf } from "./Makings";
 import { Stage } from "./Stage";
 import { frames } from "./knitting";
 import { useBody } from "./useBody";
-import { PROJECTIONS, YOKES, knittedShare, skyWords, whereWords } from "./words";
+import { PROJECTIONS, YOKES, knittedShare, skyWords } from "./words";
 
 /*
  * A jumper being knitted: its own pages, away from the designer. The
@@ -51,12 +52,28 @@ export function JumperPage({ project, tab, onTab, onHome, onCopy }: Props) {
     [garment, knitting, project.fingerprint],
   );
 
-  // How far it has got: kept as each step is done.
-  const [progress, setProgress] = useState(project.progress);
-  const onProgress = useCallback((n: number) => {
-    setProgress(n);
-    if (garment) updateProject(project.id, { progress: n, at: whereWords(garment, n) });
-  }, [garment, project.id]);
+  /*
+   * How far it has got: kept as each step is done. The chart counts its
+   * steps as well as its stitches - a join, a marker, stitches put on hold
+   * (see pattern/sweatshop) - and keeps that; the rest of the site, and an
+   * older jumper, count the stitches knitted. It is only knitted once the
+   * last bind-off is: until then, one stitch short at most.
+   */
+  const counted = useMemo(() => (garment && fits ? knittingFor(garment) : undefined), [garment, fits]);
+  const [step, setStep] = useState(project.step);
+  const stepAt = step ?? (counted ? progressOf(counted, project.progress) : 0);
+  const stitchesOf = useCallback(
+    (n: number) => (!garment || !counted ? project.progress : n >= counted.last ? garment.count : Math.min(oursKnitted(counted, n), garment.count - 1)),
+    [garment, counted, project.progress],
+  );
+  const progress = stitchesOf(stepAt);
+  // Where it has got to, in the chart's words.
+  const [at, setAt] = useState(project.at);
+  const onProgress = useCallback((n: number, where: string) => {
+    setStep(n);
+    setAt(where);
+    updateProject(project.id, { progress: stitchesOf(n), step: n, at: where });
+  }, [project.id, stitchesOf]);
 
   // The colours, and the embroidery: changed freely, as nothing moves.
   const change = useCallback((patch: Partial<Design>) => updateProject(project.id, { design: toAddress({ ...design, ...patch }) }), [design, project.id]);
@@ -89,7 +106,7 @@ export function JumperPage({ project, tab, onTab, onHome, onCopy }: Props) {
 
   const [copied, setCopied] = useState<string>();
   const copyLink = () => {
-    const link = linkOf({ ...project, progress });
+    const link = linkOf({ ...project, progress, step: stepAt });
     if (!link) return;
     const href = `${window.location.origin}${window.location.pathname}#${link}`;
     navigator.clipboard?.writeText(href).then(
@@ -165,7 +182,7 @@ export function JumperPage({ project, tab, onTab, onHome, onCopy }: Props) {
               milky={design.milky}
               thread={design.thread}
               constellationOf={constellationOf}
-              progress={progress}
+              progress={stepAt}
               onProgress={onProgress}
               startOpen={progress < garment.count}
             />
@@ -221,7 +238,7 @@ export function JumperPage({ project, tab, onTab, onHome, onCopy }: Props) {
             <h2>{done ? "Knitted" : progress > 0 ? `${shareWords} knitted` : "On the needles"}</h2>
             <div className="progress-bar" aria-hidden="true"><span style={{ width: `${share}%` }} /></div>
             <p className="note">
-              {garment && !done && progress > 0 ? `${whereWords(garment, progress)}, stitch ${progress - garment.rounds[garment.round[progress]].start + 1}. ` : ""}
+              {!done && progress > 0 && at ? `${at}. ` : ""}
               Started {new Date(project.startedAt).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" })}.
             </p>
             {tab !== "knit" && <button className="button wide" onClick={() => onTab("knit")}>{done ? "Look back over it" : progress > 0 ? "Carry on knitting" : "Start knitting"}</button>}

@@ -26,6 +26,12 @@ export interface Project {
   fingerprint: string;
   /** How many stitches are knitted. */
   progress: number;
+  /**
+   * How far the knitting has got as the chart counts it, steps and all: the
+   * last stitch or step worked (see pattern/sweatshop's progressOf). Absent
+   * for a jumper kept before the chart counted steps: its progress says.
+   */
+  step?: number;
   /** Where the knitting has got to, in words. */
   at?: string;
   startedAt: string;
@@ -138,7 +144,7 @@ export const startProject = (p: { name: string; design: string; garment: Garment
 };
 
 /** Changes what may change of a jumper: its name, how far it has got, its colours. */
-export const updateProject = (id: string, patch: Partial<Pick<Project, "name" | "progress" | "at" | "design">>) => {
+export const updateProject = (id: string, patch: Partial<Pick<Project, "name" | "progress" | "step" | "at" | "design">>) => {
   const list = listProjects();
   const k = list.findIndex((p) => p.id === id);
   if (k < 0) return undefined;
@@ -182,6 +188,7 @@ interface Written {
   c: number;
   f: string;
   p: number;
+  t?: number;
   a?: string;
   s: string;
   u: string;
@@ -190,7 +197,7 @@ interface Written {
 export const linkOf = (p: Project): string | undefined => {
   const knitting = storage()?.getItem(knittingKey(p.id));
   if (!knitting) return undefined;
-  const w: Written = { v: 1, i: p.id, n: p.name, d: p.design, c: p.count, f: p.fingerprint, p: p.progress, a: p.at, s: p.startedAt, u: p.updatedAt };
+  const w: Written = { v: 1, i: p.id, n: p.name, d: p.design, c: p.count, f: p.fingerprint, p: p.progress, t: p.step, a: p.at, s: p.startedAt, u: p.updatedAt };
   // The jumper, then its knitting, which is already fit for an address.
   return `${LINK}=${toBase64(new TextEncoder().encode(JSON.stringify(w)))}.${knitting}`;
 };
@@ -206,7 +213,7 @@ export const fromLink = (text: string): Linked | undefined => {
     const [about, knitting] = text.split(".");
     const w = JSON.parse(new TextDecoder().decode(fromBase64(about))) as Written;
     if (w.v !== 1) return undefined;
-    const project: Project = { id: w.i, name: w.n, design: w.d, count: w.c, fingerprint: w.f, progress: w.p, at: w.a, startedAt: w.s, updatedAt: w.u };
+    const project: Project = { id: w.i, name: w.n, design: w.d, count: w.c, fingerprint: w.f, progress: w.p, step: typeof w.t === "number" ? w.t : undefined, at: w.a, startedAt: w.s, updatedAt: w.u };
     if (!isProject(project)) return undefined;
     if (unpack(knitting).yarn.length !== project.count) return undefined;
     return { project, knitting };

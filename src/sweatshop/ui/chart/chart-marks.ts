@@ -33,6 +33,7 @@ export const markAt = (
   const shown = seenFrom(stitch, face);
   if (shown === "castOn" && castOnPartWay(stitch.id, (id) => byId.get(id))) return castOnPartWayMark;
   if (shown === "m1" || shown === "m1p") return makeOneMark(makeOneLean, shown === "m1p");
+  if (shown === "m1r") return makeOneMark("right", false);
   if (shown !== "kfb" && shown !== "pfb" && shown !== "kbf" && shown !== "pbf") return markFor(shown);
 
   const at = layout.cells.get(stitch.id);
