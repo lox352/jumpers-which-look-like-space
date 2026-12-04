@@ -5,7 +5,7 @@ it. The Milky Way is worked in the second yarn, and the stars are beads. You
 can turn the sky inside the jumper however you like and watch the pattern
 follow.
 
-To be served at <https://jumpers.whichlooklike.earth>.
+To be served at <https://jumpers.whichlooklike.space>.
 
 ## What it does
 
