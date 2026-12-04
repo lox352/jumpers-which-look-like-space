@@ -28,8 +28,8 @@ const YOKES: { id: Construction; name: string; note: string }[] = [
 
 const PROJECTIONS = [
   { id: "radial" as const, name: "From the chest", note: "Each stitch shows the sky in its direction from the middle of the chest, as if the wearer stood in it." },
-  { id: "even" as const, name: "Evenly spread", note: "The jumper blown up to a sphere: every patch of sky lands somewhere, and equal areas of knitting hold equal areas of sky." },
-  { id: "conformal" as const, name: "Conformal", note: "The knitting laid onto the sky keeping its shapes as it hangs, so a constellation looks as it does in the sky, only larger or smaller. Each round is close to a line of latitude, as on a hat. Each sleeve shows the sky beside it, carried on from the side of the body at the same scale, so a star near the side can be on the body and the sleeve. The sleeves' sky is cut down the underarm, where their rounds start." },
+  { id: "even" as const, name: "Evenly spread", note: "Equal areas of knitting, as it hangs, hold equal areas of sky, as nearly as they can while each patch keeps its shape. Each sleeve shows the sky beside it, carried on from the side of the body, so a star near the side can be on the body and the sleeve. Each sleeve's sky runs out round the arm and folds back under it, mirrored, so there is no seam on the underside." },
+  { id: "conformal" as const, name: "Conformal", note: "The knitting laid onto the sky keeping its shapes as it hangs, so a constellation looks as it does in the sky, only larger or smaller. Each round is close to a line of latitude, as on a hat. Each sleeve shows the sky beside it, carried on from the side of the body at the same scale, so a star near the side can be on the body and the sleeve. Each sleeve's sky runs out round the arm and folds back under it, mirrored, so there is no seam on the underside." },
 ];
 
 /** Drags not yet applied to the sky. */
@@ -124,7 +124,7 @@ export function App() {
     if (!garment || !positions || !radialDirections) return undefined;
     const once = design.underArms === "once" ? fromTheAxis(garment, positions) : undefined;
     if (spreadKind && spread?.for === positions && spread.kind === spreadKind) {
-      return prepare(spread.directions, spread.kind === "conformal" ? { sheets: sheetsOf(garment), once } : {});
+      return prepare(spread.directions, { sheets: sheetsOf(garment), once });
     }
     return prepare(radialDirections, { shows: outermost(garment, positions, radialDirections), once });
   }, [garment, positions, radialDirections, spreadKind, spread, design.underArms]);
@@ -432,20 +432,18 @@ export function App() {
               <span>Brighter than magnitude <output>{design.magnitudeLimit.toFixed(1)}</output></span>
               <input type="range" min={1} max={5.5} step={0.1} value={design.magnitudeLimit} onChange={(e) => update({ magnitudeLimit: Number(e.target.value) })} />
             </label>
-            {design.projection !== "even" && (
-              <>
-                <h3>Under the arms</h3>
-                <div className="segmented wide" role="group" aria-label="Stars under the arms">
-                  <button aria-pressed={design.underArms === "both"} onClick={() => update({ underArms: "both" })}>Body and sleeves</button>
-                  <button aria-pressed={design.underArms === "once"} onClick={() => update({ underArms: "once" })}>Once, farthest out</button>
-                </div>
-                <p className="note">
-                  {design.underArms === "both"
-                    ? "The side of the body under each arm looks out at the same sky as the sleeve over it. Both take its stars, so they show when an arm is raised."
-                    : "Each star gets one bead. Where it could go on a sleeve or on the body under it, it goes on whichever lies farther out from the middle of the jumper: as it hangs, usually the sleeve. The figures' embroidery follows the beads."}
-                </p>
-              </>
-            )}
+            <h3>Under the arms</h3>
+            <div className="segmented wide" role="group" aria-label="Stars under the arms">
+              <button aria-pressed={design.underArms === "both"} onClick={() => update({ underArms: "both" })}>Body and sleeves</button>
+              <button aria-pressed={design.underArms === "once"} onClick={() => update({ underArms: "once" })}>Once, farthest out</button>
+            </div>
+            <p className="note">
+              {design.underArms === "both"
+                ? design.projection === "radial"
+                  ? "The side of the body under each arm looks out at the same sky as the sleeve over it. Both take its stars, so they show when an arm is raised."
+                  : "A star can lie in more than one place: on a sleeve and on the side of the body under it, which look out at the same sky, and on both halves of a sleeve, whose sky folds back under the arm. It is beaded in each, so it shows wherever the arm is."
+                : "Each star gets one bead. Where it could go in more than one place, it goes on whichever lies farthest out from the middle of the jumper: as it hangs, usually the outside of the sleeve. The figures' embroidery follows the beads."}
+            </p>
             {sky && (
               <table className="tally">
                 <thead>

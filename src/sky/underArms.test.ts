@@ -5,6 +5,8 @@ import { sizeById } from "../garment/sizes";
 import { unpackShape } from "../physics/settle";
 import { Bead, chartSky, nearestStitch } from "./chart";
 import { conformal } from "./conformal";
+import { even } from "./even";
+import { fold } from "./fold";
 import { embroider } from "./embroidery";
 import { fromTheAxis, outermost, prepare, radial, sheetsOf } from "./projection";
 import { apply, mirrorOf, multiply, presets, transpose } from "./rotation";
@@ -23,9 +25,11 @@ const axis = fromTheAxis(g, p);
 const options = { rotation: presets[0].matrix, mirrored: true, magnitudeLimit: 4.5, milkyWay: "solid" as const, outline: 1 };
 const toJumper = transpose(multiply(options.rotation, mirrorOf(options.mirrored)));
 
+const coarse = knit("round", sizeById("106"), { stitches: 16, rows: 16 }, { wrist: index["round-106"].wrist });
 const casts = {
   "from the chest": () => { const d = radial(g, p); return { d, shows: outermost(g, p, d) }; },
-  conformally: () => ({ d: conformal(g, { positions: p, coarse: knit("round", sizeById("106"), { stitches: 16, rows: 16 }, { wrist: index["round-106"].wrist }) }).directions, sheets: sheetsOf(g) }),
+  conformally: () => ({ d: fold(g, conformal(g, { positions: p, coarse }).directions), sheets: sheetsOf(g) }),
+  evenly: () => ({ d: fold(g, even(g, { positions: p, coarse })), sheets: sheetsOf(g) }),
 };
 
 describe.each(Object.entries(casts))("stars under the arms, %s", (_, cast) => {

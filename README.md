@@ -62,8 +62,17 @@ To be served at <https://jumpers.whichlooklike.space>.
   - *From the chest:* each stitch shows the sky in its direction from the
     middle of the chest. The side of the body under a sleeve looks out the
     same way as the sleeve over it.
-  - *Evenly spread:* the knitting is blown up to a sphere, so that equal
-    areas of knitting hold equal areas of sky. This runs in a worker.
+  - *Evenly spread:* equal areas of knitting, as it hangs, hold equal areas
+    of sky, as nearly as they can while each patch keeps its shape
+    (`src/sky/even.ts`). The yoke and body hold the whole sky; each sleeve
+    the sky beside it, as for Conformal below. It starts from the knitting
+    alone, each round a line of latitude spaced so every stitch holds the
+    same sky, in Lambert's equal-area plane. Then it is fitted to the
+    settled jumper as-rigid-as-possible (Liu and others, 2008) at the even
+    scale: each triangle of the knitting pulled towards its own shape and
+    its even share of the sky. Every stitch holds within about a quarter of
+    the even share. It is solved at a coarse tension in a worker, two or
+    three seconds.
   - *Conformal:* each stitch is given a longitude and a latitude that keep
     the shapes of the jumper as it hangs, so a constellation keeps its shape
     wherever it falls, only larger or smaller (`src/sky/conformal.ts`). No
@@ -71,7 +80,7 @@ To be served at <https://jumpers.whichlooklike.space>.
     shapes and spread the sky evenly (a tube's conformal map is a Mercator
     chart, its sky crowded into the middle), so a sleeve shows the sky beside
     it instead, and a star near the side of the body can be on the jumper
-    twice. It starts from the knitting alone, as the hat site does: each
+    twice (Evenly spread does the same). It starts from the knitting alone, as the hat site does: each
     round of the yoke and body a line of latitude, spaced as a Mercator chart
     spaces them, and each sleeve copying the side of the body under it at
     the same scale, cut down the underarm. Then every stitch is moved, all at
@@ -83,12 +92,22 @@ To be served at <https://jumpers.whichlooklike.space>.
     the back marker and each sleeve joined only at the shoulder. It is
     solved at a coarse 16 by 16 tension and carried back to yours, a second
     or two in a worker.
-- **Stars under the arms:** from the chest and conformally, the side of the
-  body under each arm looks out at the same sky as the sleeve over it, so a
-  star can fall in two places. By default it is beaded in both, so it shows
-  when an arm is raised. Or each star is beaded once: where it could go in
-  more than one place, on the one farthest from the jumper's upright axis,
-  as it hangs usually the sleeve. The embroidery follows the same rule.
+- **No seam under the sleeves:** a sleeve showing only the band of sky
+  beside it would have to cut that band somewhere. Evenly spread and
+  Conformal fold it instead (`src/sky/fold.ts`): round the outer half of
+  the sleeve the sky runs across the band, and round the inner half it
+  runs back, a mirror image at full size. Nothing is squeezed, and the
+  only marks are two creases at the front and back of the arm where the
+  sky turns back. Under the arm the fold starts as wide as the stitches
+  picked up there and widens to half the sleeve over 8cm, so the sleeve
+  still meets the yoke as before.
+- **Stars under the arms:** the side of the body under each arm looks out
+  at the same sky as the sleeve over it, and with the sky folded, the two
+  halves of a sleeve look out at the same sky too, so a star can fall in
+  more than one place. By default it is beaded in each, so it shows
+  wherever the arm is. Or each star is beaded once: on the place farthest
+  from the jumper's upright axis, as it hangs usually the outside of the
+  sleeve. The embroidery follows the same rule.
 - **Milky Way:** a solid band at one of five outlines, or a halftone of all
   five brightnesses.
 - **Stars:** every star brighter than a magnitude you choose becomes a bead.
