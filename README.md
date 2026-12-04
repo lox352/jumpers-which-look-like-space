@@ -89,9 +89,13 @@ Several settles can run at once, one construction and size each; they share
 ## Deploying
 
 `.github/workflows/deploy.yml` tests, builds and publishes to GitHub Pages
-on every push to `main`. `public/CNAME` names the domain. Its DNS needs a
-CNAME record from `jumpers` to `lox352.github.io`, and Pages needs to be set
-to deploy from GitHub Actions in the repository's settings.
+on every push to the default branch (or `main`), once Pages is set to deploy
+from GitHub Actions in the repository's settings. The build uses relative
+paths, so it serves at `lox352.github.io/jumpers-which-look-like-space/` as
+well as at the root of its own domain. For the domain, add
+`jumpers.whichlooklike.space` under Settings → Pages → Custom domain (as
+`public/CNAME` says), with a DNS CNAME record from `jumpers` to
+`lox352.github.io`.
 
 ## Credits
 

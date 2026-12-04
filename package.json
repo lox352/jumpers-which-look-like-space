@@ -12,7 +12,7 @@
     "test:watch": "vitest",
     "sky-data": "node scripts/sky-data.mjs"
   },
-  "homepage": "https://jumpers.whichlooklike.earth",
+  "homepage": "https://jumpers.whichlooklike.space",
   "dependencies": {
     "@fontsource-variable/instrument-sans": "^5.3.0",
     "react": "^18.3.1",
