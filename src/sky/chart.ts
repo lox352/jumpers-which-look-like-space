@@ -152,11 +152,28 @@ export const columnOf = (garment: Garment) => {
 };
 
 /**
- * `beads` files the stitches a star may be put on: all of them, or only those
- * that show; or one filing for each sheet the sky is laid on whole, when a
- * star goes on each.
+ * The stitches a direction lands on: the nearest on each filing it falls on;
+ * or, given each stitch's distance from the jumper's upright axis, only the
+ * farthest out of those.
  */
-export const chartSky = (garment: Garment, directions: Float32Array, beads: DirectionIndex | DirectionIndex[], options: SkyOptions): SkyChart => {
+export const landings = (filings: DirectionIndex[], x: number, y: number, z: number, once?: Float32Array): number[] => {
+  const out: number[] = [];
+  for (const filing of filings) {
+    const s = nearestStitch(filing, x, y, z);
+    if (s >= 0) out.push(s);
+  }
+  if (!once || out.length < 2) return out;
+  let best = out[0];
+  for (const s of out) if (once[s] > once[best]) best = s;
+  return [best];
+};
+
+/**
+ * `beads` files the stitches a star may be put on: all of them, or only those
+ * that show; or one filing for each surface a star may go on, when it goes on
+ * each, or, given `once`, on the farthest out of them: see landings.
+ */
+export const chartSky = (garment: Garment, directions: Float32Array, beads: DirectionIndex | DirectionIndex[], options: SkyOptions, once?: Float32Array): SkyChart => {
   const sheets = Array.isArray(beads) ? beads : [beads];
   const raster = milkyWayRaster();
   const toSky = multiply(options.rotation, mirrorOf(options.mirrored));
@@ -177,15 +194,12 @@ export const chartSky = (garment: Garment, directions: Float32Array, beads: Dire
   for (const star of stars) {
     if (star.magnitude >= options.magnitudeLimit) break;
     const [x, y, z] = apply(toJumper, [star.x, star.y, star.z]);
-    let placed = false;
-    for (const sheet of sheets) {
-      const stitch = nearestStitch(sheet, x, y, z);
-      if (stitch < 0) continue;
-      placed = true;
+    const at = landings(sheets, x, y, z, once);
+    if (!at.length) lost++;
+    for (const stitch of at) {
       if (taken.has(stitch)) { hidden++; continue; }
       taken.set(stitch, { stitch, star, size: beadSize(star.magnitude), tone: beadTone(star.bv) });
     }
-    if (!placed) lost++;
   }
   return { yarn, beads: [...taken.values()], lost, hidden };
 };

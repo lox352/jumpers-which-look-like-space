@@ -115,7 +115,8 @@ export const fromAddress = (text: string): Partial<Design> => {
   if (gaugeAllowed({ stitches, rows })) out.gauge = { stitches, rows };
   const cast = p.get("cast");
   if (cast === "radial" || cast === "even" || cast === "conformal") out.projection = cast;
-  if (p.get("arms") === "sleeve") out.underArms = "sleeve";
+  // "sleeve" is what the one-bead choice was first called.
+  if (p.get("arms") === "once" || p.get("arms") === "sleeve") out.underArms = "once";
   const sky = decode(p.get("sky"));
   if (sky) out.rotation = sky;
   if (p.get("mirror") === "0") out.mirrored = false;

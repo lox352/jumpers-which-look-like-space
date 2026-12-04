@@ -9,7 +9,7 @@ import { apply, mirrorOf, multiply, presets, transpose } from "./rotation";
 describe("embroidering the constellations", () => {
   const g = knit("round", sizes[2]);
   const directions = radial(g);
-  const projection = prepare(directions, { shows: outermost(g, g.position, directions), underArms: "sleeve" });
+  const projection = prepare(directions, { shows: outermost(g, g.position, directions) });
 
   it("finds each line over stitches beside one another, broken only where it leaves the knitting", () => {
     const e = embroider(g, g.position, projection.beads, presets[0].matrix, true);

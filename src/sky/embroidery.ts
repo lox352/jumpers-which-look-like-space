@@ -1,7 +1,7 @@
 import figures from "../data/constellations.json";
 import { Garment } from "../garment/garment";
 import { unitVector } from "./catalogue";
-import { DirectionIndex, nearestStitch } from "./chart";
+import { DirectionIndex, landings, nearestStitch } from "./chart";
 import { Matrix, apply, mirrorOf, multiply, transpose } from "./rotation";
 
 /*
@@ -61,16 +61,21 @@ export const embroider = (
   index: DirectionIndex | DirectionIndex[],
   rotation: Matrix,
   mirrored: boolean,
+  once?: Float32Array,
 ): Embroidery => {
-  // On each sheet the sky is laid on whole, its own figures: see chartSky.
+  // On each surface the sky is laid on, its own figures; or, with `once`, each step of a line only on the
+  // farthest out of its places, as the stars are: see chartSky.
   const sheets = Array.isArray(index) ? index : [index];
+  const pickers: ((x: number, y: number, z: number) => number)[] = once
+    ? [(x, y, z) => landings(sheets, x, y, z, once)[0] ?? -1]
+    : sheets.map((sheet) => (x, y, z) => nearestStitch(sheet, x, y, z));
   const toJumper = transpose(multiply(rotation, mirrorOf(mirrored)));
   const reach = 3 * Math.max(g.stitchCm, g.rowCm);
   const apart = (a: number, b: number) =>
     Math.hypot(positions[3 * a] - positions[3 * b], positions[3 * a + 1] - positions[3 * b + 1], positions[3 * a + 2] - positions[3 * b + 2]);
   const stretches: Stretch[] = [];
   const shown = new Set<number>();
-  for (const sheet of sheets) constellations.forEach((figure, f) => {
+  for (const pick of pickers) constellations.forEach((figure, f) => {
     for (const line of figure.lines) {
       for (let k = 0; k + 1 < line.length; k++) {
         const a = apply(toJumper, line[k]), b = apply(toJumper, line[k + 1]);
@@ -88,7 +93,7 @@ export const embroider = (
           const u = t / steps;
           // Along the great circle.
           const wa = angle ? Math.sin((1 - u) * angle) / sin : 1 - u, wb = angle ? Math.sin(u * angle) / sin : u;
-          const s = nearestStitch(sheet, wa * a[0] + wb * b[0], wa * a[1] + wb * b[1], wa * a[2] + wb * b[2]);
+          const s = pick(wa * a[0] + wb * b[0], wa * a[1] + wb * b[1], wa * a[2] + wb * b[2]);
           if (s < 0) { close(false); continue; }
           const last = path[path.length - 1];
           if (s === last) continue;

@@ -84,9 +84,11 @@ To be served at <https://jumpers.whichlooklike.space>.
     solved at a coarse 16 by 16 tension and carried back to yours, a second
     or two in a worker.
 - **Stars under the arms:** from the chest and conformally, the side of the
-  body under each arm shows the same stretch of sky as the sleeve over it.
-  By default both take its stars, so they show when an arm is raised; or
-  the body there can leave them to the sleeve and keep only the Milky Way.
+  body under each arm looks out at the same sky as the sleeve over it, so a
+  star can fall in two places. By default it is beaded in both, so it shows
+  when an arm is raised. Or each star is beaded once: where it could go in
+  more than one place, on the one farthest from the jumper's upright axis,
+  as it hangs usually the sleeve. The embroidery follows the same rule.
 - **Milky Way:** a solid band at one of five outlines, or a halftone of all
   five brightnesses.
 - **Stars:** every star brighter than a magnitude you choose becomes a bead.

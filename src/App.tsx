@@ -5,7 +5,7 @@ import { GAUGE_LIMITS, Gauge, defaultGauge, gaugeAllowed, sizeById, sizes } from
 import { transferShape } from "./garment/transfer";
 import { yarnFor } from "./pattern/instructions";
 import { BEAD_SIZES, BEAD_TONES, Bead, HALFTONE, chartSky, floats, metres } from "./sky/chart";
-import { outermost, prepare, radial, sheetsOf } from "./sky/projection";
+import { fromTheAxis, outermost, prepare, radial, sheetsOf } from "./sky/projection";
 import { Matrix, Vector, apply, axisAngle, multiply, mirrorOf, orthonormalise, presets, transpose } from "./sky/rotation";
 import { constellationAt } from "./sky/constellation";
 import { PIECE_NAMES, roundNumber } from "./pattern/instructions";
@@ -122,11 +122,11 @@ export function App() {
 
   const projection = useMemo(() => {
     if (!garment || !positions || !radialDirections) return undefined;
-    const underArms = design.underArms;
+    const once = design.underArms === "once" ? fromTheAxis(garment, positions) : undefined;
     if (spreadKind && spread?.for === positions && spread.kind === spreadKind) {
-      return prepare(spread.directions, spread.kind === "conformal" ? { sheets: sheetsOf(garment), underArms } : {});
+      return prepare(spread.directions, spread.kind === "conformal" ? { sheets: sheetsOf(garment), once } : {});
     }
-    return prepare(radialDirections, { shows: outermost(garment, positions, radialDirections), underArms });
+    return prepare(radialDirections, { shows: outermost(garment, positions, radialDirections), once });
   }, [garment, positions, radialDirections, spreadKind, spread, design.underArms]);
   const spreadPending = !!spreadKind && spreadProgress !== undefined;
 
@@ -135,13 +135,13 @@ export function App() {
       garment && projection
         ? chartSky(garment, projection.directions, projection.beads, {
           rotation: design.rotation, mirrored: design.mirrored, magnitudeLimit: design.magnitudeLimit, milkyWay: design.milkyWay, outline: design.outline,
-        })
+        }, projection.once)
         : undefined,
     [garment, projection, design.rotation, design.mirrored, design.magnitudeLimit, design.milkyWay, design.outline],
   );
 
   const embroidery = useMemo(
-    () => (design.embroidery && garment && positions && projection ? embroider(garment, positions, projection.beads, design.rotation, design.mirrored) : undefined),
+    () => (design.embroidery && garment && positions && projection ? embroider(garment, positions, projection.beads, design.rotation, design.mirrored, projection.once) : undefined),
     [design.embroidery, garment, positions, projection, design.rotation, design.mirrored],
   );
   const noLines = useMemo(() => [] as Stretch[], []);
@@ -437,12 +437,12 @@ export function App() {
                 <h3>Under the arms</h3>
                 <div className="segmented wide" role="group" aria-label="Stars under the arms">
                   <button aria-pressed={design.underArms === "both"} onClick={() => update({ underArms: "both" })}>Body and sleeves</button>
-                  <button aria-pressed={design.underArms === "sleeve"} onClick={() => update({ underArms: "sleeve" })}>Sleeves only</button>
+                  <button aria-pressed={design.underArms === "once"} onClick={() => update({ underArms: "once" })}>Once, farthest out</button>
                 </div>
                 <p className="note">
                   {design.underArms === "both"
                     ? "The side of the body under each arm looks out at the same sky as the sleeve over it. Both take its stars, so they show when an arm is raised."
-                    : `The side of the body under each arm leaves the stars it shares with the sleeve over it to the sleeve, and keeps only the Milky Way.${projection && garment && projection.covered > 0 ? ` Here that is ${Math.round((projection.covered / garment.count) * 100)}% of the stitches.` : ""}`}
+                    : "Each star gets one bead. Where it could go on a sleeve or on the body under it, it goes on whichever lies farther out from the middle of the jumper: as it hangs, usually the sleeve. The figures' embroidery follows the beads."}
                 </p>
               </>
             )}

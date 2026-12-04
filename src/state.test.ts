@@ -4,7 +4,7 @@ import { presets } from "./sky/rotation";
 
 describe("a design in an address", () => {
   it("comes back as it went", () => {
-    const design = { ...defaultDesign, construction: "raglan" as const, size: "126", gauge: { stitches: 22, rows: 30 }, projection: "even" as const, underArms: "sleeve" as const, rotation: presets[2].matrix,
+    const design = { ...defaultDesign, construction: "raglan" as const, size: "126", gauge: { stitches: 22, rows: 30 }, projection: "even" as const, underArms: "once" as const, rotation: presets[2].matrix,
       mirrored: false, magnitudeLimit: 3.2, milkyWay: "halftone" as const, outline: 4, night: "#102030", milky: "#abcdef", embroidery: true, thread: "#aabbcc", testSphere: true,
       source: { latitude: -33.87, longitude: 151.21, when: "2026-12-04T21:30", zone: "Australia/Sydney", bearing: 0, pose: "lying" as const, label: "Sydney, New South Wales" } };
     const back = fromAddress(toAddress(design));
