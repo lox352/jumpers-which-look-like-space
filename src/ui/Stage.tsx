@@ -69,8 +69,7 @@ export function Stage(props: Props) {
     const camera = new THREE.PerspectiveCamera(28, 1, 5, 2000);
     camera.position.set(0, 4, 250);
     const controls = new OrbitControls(camera, renderer.domElement);
-    controls.target.set(0, -4, 0);
-    controls.enableDamping = true;
+    controls.target.set(0, -4, 0);    controls.enableDamping = true;
     controls.dampingFactor = 0.12;
     controls.minDistance = 40;
     controls.maxDistance = 420;

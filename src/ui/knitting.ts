@@ -1,15 +1,24 @@
 import * as THREE from "three";
-import { Garment, Kind } from "../garment/garment";
+import { Garment, Kind, Stitch } from "../garment/garment";
 import { BEAD_SIZES, BEAD_TONES, Bead } from "../sky/chart";
 import { Stretch, straighten } from "../sky/embroidery";
 
 /*
- * The jumper drawn as knitting: every stitch a little V of two legs, in its
- * yarn, over a backing of the same colour a shade darker that fills the gaps
- * between them; and the beads, sewn on over the stitches they belong to.
+ * The jumper drawn as knitting: every knit stitch a little V of two legs,
+ * every purl a bump across, in its yarn, over a backing of the same colour a
+ * shade darker that fills the gaps between them; and the beads, sewn on over
+ * the stitches they belong to. Each stitch is drawn along its round and up
+ * its wale as they lie, square or not: where wales lean - down a raglan
+ * line, round the shoulders - the stitches lean with them, as knitting does.
+ * A make-one and a decrease lean the way the pattern works them.
  */
 
-/** Each stitch's own frame, where it lies: along its round, up its wale, and out of the fabric. */
+/**
+ * Each stitch's own frame, where it lies: along its round, up its wale, and
+ * out of the fabric. Up follows the wale, from the stitch below to the one
+ * above, in the fabric's plane but not squared to the round, unless it runs
+ * nearly along it.
+ */
 export const frames = (g: Garment, positions: Float32Array) => {
   const along = new Float32Array(g.count * 3);
   const up = new Float32Array(g.count * 3);
@@ -26,17 +35,27 @@ export const frames = (g: Garment, positions: Float32Array) => {
       let ax = P[3 * next] - P[3 * prev], ay = P[3 * next + 1] - P[3 * prev + 1], az = P[3 * next + 2] - P[3 * prev + 2];
       let l = Math.hypot(ax, ay, az) || 1;
       ax /= l; ay /= l; az /= l;
-      const lo = g.below[i] >= 0 ? g.below[i] : i, hi = g.below[i] >= 0 ? i : above[i] >= 0 ? above[i] : i;
+      const lo = g.below[i] >= 0 ? g.below[i] : i, hi = above[i] >= 0 ? above[i] : i;
       let ux = P[3 * hi] - P[3 * lo], uy = P[3 * hi + 1] - P[3 * lo + 1], uz = P[3 * hi + 2] - P[3 * lo + 2];
-      // Square to the round.
-      const d = ux * ax + uy * ay + uz * az;
-      ux -= d * ax; uy -= d * ay; uz -= d * az;
       l = Math.hypot(ux, uy, uz);
       if (l < 1e-6) { ux = 0; uy = 1; uz = 0; l = 1; }
       ux /= l; uy /= l; uz /= l;
+      // The fabric's normal, from the round and the wale; up kept in the fabric's plane.
+      let nx = ay * uz - az * uy, ny = az * ux - ax * uz, nz = ax * uy - ay * ux;
+      l = Math.hypot(nx, ny, nz);
+      const d = ux * ax + uy * ay + uz * az;
+      if (l < 1e-6 || Math.abs(d) > MOST_LEAN) {
+        // Near along the round, or no wale: square to the round after all.
+        ux -= d * ax; uy -= d * ay; uz -= d * az;
+        l = Math.hypot(ux, uy, uz);
+        if (l < 1e-6) { ux = 0; uy = 1; uz = 0; l = 1; }
+        ux /= l; uy /= l; uz /= l;
+        nx = ay * uz - az * uy; ny = az * ux - ax * uz; nz = ax * uy - ay * ux;
+        l = Math.hypot(nx, ny, nz) || 1;
+      }
+      nx /= l; ny /= l; nz /= l;
       along.set([ax, ay, az], 3 * i);
       up.set([ux, uy, uz], 3 * i);
-      const nx = ay * uz - az * uy, ny = az * ux - ax * uz, nz = ax * uy - ay * ux;
       raw.set([nx, ny, nz], 3 * i);
       agree += nx * g.normal[3 * i] + ny * g.normal[3 * i + 1] + nz * g.normal[3 * i + 2] > 0 ? 1 : -1;
     }
@@ -49,6 +68,12 @@ export const frames = (g: Garment, positions: Float32Array) => {
 };
 
 export type Frames = ReturnType<typeof frames>;
+
+/** The furthest a wale may lean towards its round before it is squared up: the cosine of 30 degrees from it. */
+const MOST_LEAN = Math.cos(Math.PI / 6);
+
+/** How far a stitch's top shifts along the round, for each unit up: a make-one and a decrease lean, as worked. */
+const LEAN: Partial<Record<number, number>> = { [Stitch.M1L]: -0.3, [Stitch.M1R]: 0.3, [Stitch.K2tog]: 0.35, [Stitch.SSK]: -0.35 };
 
 /** One stitch's V: two legs, each a little cushion leaning out from the middle, meeting at the foot. */
 const stitchGeometry = (width: number, height: number) => {
@@ -80,6 +105,14 @@ const stitchGeometry = (width: number, height: number) => {
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
   geometry.setIndex(index);
+  return geometry;
+};
+
+/** A purl: a bump of yarn lying across the stitch, a little back from the knit stitches beside it. */
+const purlGeometry = (width: number, height: number) => {
+  const geometry = new THREE.SphereGeometry(1, 12, 8);
+  geometry.scale(width * 0.5, height * 0.3, Math.min(width, height) * 0.22);
+  geometry.translate(0, height * 0.05, -Math.min(width, height) * 0.08);
   return geometry;
 };
 
@@ -136,23 +169,35 @@ export const buildKnitting = (g: Garment, positions: Float32Array, f: Frames): K
   const backMesh = new THREE.Mesh(back, backMaterial);
   group.add(backMesh);
 
-  // The stitches.
+  // The stitches: the knit ones as Vs, the purls as bumps. Each mesh's instances, by stitch.
   const vGeometry = stitchGeometry(g.stitchCm, g.rowCm);
+  const pGeometry = purlGeometry(g.stitchCm, g.rowCm);
   const vMaterial = new THREE.MeshStandardMaterial({ roughness: 0.92, metalness: 0 });
-  const stitches = new THREE.InstancedMesh(vGeometry, vMaterial, n);
+  const purl = (i: number) => g.stitch[i] === Stitch.Purl;
+  const instances = [[], []] as number[][];
+  for (let i = 0; i < n; i++) instances[purl(i) ? 1 : 0].push(i);
+  const meshes = [vGeometry, pGeometry].map((geometry, k) => {
+    const mesh = new THREE.InstancedMesh(geometry, vMaterial, Math.max(1, instances[k].length));
+    mesh.count = instances[k].length;
+    mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, instances[k].length) * 3), 3);
+    group.add(mesh);
+    return mesh;
+  });
+  const [stitches, purls] = meshes;
   const m = new THREE.Matrix4();
-  for (let i = 0; i < n; i++) {
-    const s = g.kind[i] === Kind.Rib ? 0.8 : 1;
+  instances.forEach((list, k) => list.forEach((i, j) => {
+    // A rib's knit stitches drawn in, a little narrower, as ribbing pulls them.
+    const s = g.kind[i] === Kind.Rib && !purl(i) ? 0.8 : 1;
+    const t = LEAN[g.stitch[i]] ?? 0;
+    const up = [0, 1, 2].map((x) => f.up[3 * i + x] + t * f.along[3 * i + x]);
     m.set(
-      f.along[3 * i] * s, f.up[3 * i], f.out[3 * i], positions[3 * i],
-      f.along[3 * i + 1] * s, f.up[3 * i + 1], f.out[3 * i + 1], positions[3 * i + 1],
-      f.along[3 * i + 2] * s, f.up[3 * i + 2], f.out[3 * i + 2], positions[3 * i + 2],
+      f.along[3 * i] * s, up[0], f.out[3 * i], positions[3 * i],
+      f.along[3 * i + 1] * s, up[1], f.out[3 * i + 1], positions[3 * i + 1],
+      f.along[3 * i + 2] * s, up[2], f.out[3 * i + 2], positions[3 * i + 2],
       0, 0, 0, 1,
     );
-    stitches.setMatrixAt(i, m);
-  }
-  stitches.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
-  group.add(stitches);
+    meshes[k].setMatrixAt(j, m);
+  }));
 
   // The beads: room for every star there is, drawn as many as there are.
   const beadGeometry = new THREE.IcosahedronGeometry(1, 2);
@@ -172,12 +217,14 @@ export const buildKnitting = (g: Garment, positions: Float32Array, f: Frames): K
     nightColour.set(night);
     milkyColour.set(milky);
     const of = (i: number) => (colours ? own.setRGB(colours[3 * i], colours[3 * i + 1], colours[3 * i + 2], THREE.SRGBColorSpace) : yarn[i] ? milkyColour : nightColour);
-    const sc = stitches.instanceColor!.array as Float32Array;
-    for (let i = 0; i < n; i++) {
-      const c = of(i);
-      sc[3 * i] = c.r; sc[3 * i + 1] = c.g; sc[3 * i + 2] = c.b;
-    }
-    stitches.instanceColor!.needsUpdate = true;
+    instances.forEach((list, k) => {
+      const sc = meshes[k].instanceColor!.array as Float32Array;
+      list.forEach((i, j) => {
+        const c = of(i);
+        sc[3 * j] = c.r; sc[3 * j + 1] = c.g; sc[3 * j + 2] = c.b;
+      });
+      meshes[k].instanceColor!.needsUpdate = true;
+    });
     const shade = 0.62;
     for (let k = 0; k < backOwner.length; k++) {
       const c = of(backOwner[k]);
@@ -257,9 +304,10 @@ export const buildKnitting = (g: Garment, positions: Float32Array, f: Frames): K
   };
 
   const pick = (ray: THREE.Raycaster) => {
-    stitches.computeBoundingSphere();
-    const hit = ray.intersectObject(stitches, false)[0];
-    return hit?.instanceId ?? -1;
+    for (const mesh of meshes) mesh.computeBoundingSphere();
+    const hit = ray.intersectObjects(meshes, false)[0];
+    if (!hit || hit.instanceId === undefined) return -1;
+    return instances[meshes.findIndex((mesh) => mesh === hit.object)][hit.instanceId] ?? -1;
   };
 
   const ringGeometry = new THREE.TorusGeometry(0.75 * Math.max(g.stitchCm, g.rowCm), 0.09, 8, 32);
@@ -277,9 +325,9 @@ export const buildKnitting = (g: Garment, positions: Float32Array, f: Frames): K
 
   const dispose = () => {
     ringGeometry.dispose(); ringMaterial.dispose();
-    back.dispose(); backMaterial.dispose(); vGeometry.dispose(); vMaterial.dispose(); beadGeometry.dispose(); beadMaterial.dispose();
+    back.dispose(); backMaterial.dispose(); vGeometry.dispose(); pGeometry.dispose(); vMaterial.dispose(); beadGeometry.dispose(); beadMaterial.dispose();
     linkGeometry.dispose(); linkMaterial.dispose();
-    stitches.dispose(); beadMesh.dispose(); links.dispose();
+    stitches.dispose(); purls.dispose(); beadMesh.dispose(); links.dispose();
   };
   return { group, colour, beads, embroidery, pick, mark, dispose };
 };
