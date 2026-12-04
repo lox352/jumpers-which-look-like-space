@@ -113,15 +113,49 @@ export function Stage(props: Props) {
     world.current = { renderer, scene, camera, controls, render };
     resize();
 
-    // Turning the sky: a drag across the screen turns the sky about the axis square to it, in the view's frame.
+    /*
+     * Turning the sky: a drag across the screen turns the sky about the axis
+     * square to it, in the view's frame; on a touch screen, two fingers
+     * twisted turn it about the line of sight, as a map is turned under them.
+     */
     let last: { x: number; y: number; id: number } | null = null;
+    const touches = new Map<number, { x: number; y: number }>();
+    let twist: number | null = null;
+    const angleOf = () => {
+      const [a, b] = [...touches.values()];
+      return Math.atan2(b.y - a.y, b.x - a.x);
+    };
     const down = (e: PointerEvent) => {
       if (latest.current.drag !== "sky" || e.button !== 0 || e.shiftKey) return;
-      last = { x: e.clientX, y: e.clientY, id: e.pointerId };
       renderer.domElement.setPointerCapture(e.pointerId);
+      if (e.pointerType === "touch") {
+        touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (touches.size === 2) {
+          // A second finger: from a drag to a twist.
+          last = null;
+          twist = angleOf();
+          return;
+        }
+        if (touches.size > 2) return;
+      }
+      last = { x: e.clientX, y: e.clientY, id: e.pointerId };
       latest.current.onDragging?.(true);
     };
     const move = (e: PointerEvent) => {
+      if (touches.has(e.pointerId)) {
+        touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (twist !== null && touches.size === 2) {
+          const angle = angleOf();
+          let turn = angle - twist;
+          if (turn > Math.PI) turn -= 2 * Math.PI;
+          if (turn < -Math.PI) turn += 2 * Math.PI;
+          twist = angle;
+          // The screen's y runs down, so a twist the clock's way is a turn the other way about the axis towards you.
+          const axis = new THREE.Vector3(0, 0, 1).applyQuaternion(camera.quaternion);
+          if (turn) latest.current.onTurn([axis.x, axis.y, axis.z], -turn);
+          return;
+        }
+      }
       if (!last || e.pointerId !== last.id) return;
       const dx = e.clientX - last.x, dy = e.clientY - last.y;
       last = { ...last, x: e.clientX, y: e.clientY };
@@ -131,6 +165,17 @@ export function Stage(props: Props) {
       latest.current.onTurn([axis.x, axis.y, axis.z], length * 0.006);
     };
     const up = (e: PointerEvent) => {
+      if (touches.delete(e.pointerId)) {
+        if (touches.size < 2) twist = null;
+        if (touches.size > 0) {
+          // A finger lifted from a twist: no drag on from the one left, which would jump.
+          if (last?.id === e.pointerId) last = null;
+          return;
+        }
+        last = null;
+        latest.current.onDragging?.(false);
+        return;
+      }
       if (!last || e.pointerId !== last.id) return;
       last = null;
       latest.current.onDragging?.(false);
@@ -184,9 +229,10 @@ export function Stage(props: Props) {
       MIDDLE: THREE.MOUSE.DOLLY,
       RIGHT: sky ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN,
     };
+    // On a touch screen the sky's fingers are all the sky's: one turns it, two twist it. The view's are the view's: one looks round, two come closer or move it.
     w.controls.touches = {
       ONE: sky ? (null as unknown as THREE.TOUCH) : THREE.TOUCH.ROTATE,
-      TWO: sky ? THREE.TOUCH.DOLLY_ROTATE : THREE.TOUCH.DOLLY_PAN,
+      TWO: sky ? (null as unknown as THREE.TOUCH) : THREE.TOUCH.DOLLY_PAN,
     };
     w.renderer.domElement.style.cursor = sky ? "grab" : "default";
   }, [props.drag]);

@@ -13,7 +13,8 @@ made for these bodies, one a size, and these yokes:
 - **The body, filled in** as a ball of 5cm rolled all over it would leave it:
   knitting lies straight across a body's small hollows - between neck and
   shoulder, between arm and chest - and follows it where they are wide. Above
-  the middle of the neck the head is left off, and the neck runs straight up.
+  the neck's narrowest, below the jaw, the head is left off, and the neck runs
+  straight up.
 - **Its surface** round an upright axis through the middle of the neck's
   ring, level by level: r(angle, y), from the middle of the back round by the
   wearer's right.
@@ -38,6 +39,7 @@ import pathlib
 
 import numpy as np
 from scipy import ndimage
+from scipy.spatial import ConvexHull
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SIZES = [86, 96, 106, 116, 126, 136]
@@ -76,10 +78,20 @@ def filled_body(size):
     Y, Z, X = np.meshgrid((ys - o[1]) / st, (zs - o[2]) / st, (xs - o[0]) / st, indexing="ij")
     field = ndimage.map_coordinates(sdf, [Y, Z, X], order=1, mode="constant", cval=100.0)
     solid = field < 0
-    # The head left off: above the middle of the neck, the neck as it is there, straight up.
+    # The head left off: from the neck's narrowest, below the jaw, the neck as it is there, straight up. The jaw
+    # begins where the front of the neck comes sharply forward.
     neck_y = meta["joints"]["neck01"][1]
-    cut = int(round((neck_y + 2.2 - lo[1]) / VOX))
-    neck = solid[cut] & (np.abs(xs)[None, :] < 9)
+
+    def level(y):
+        m = solid[int(round((y - lo[1]) / VOX))] & (np.abs(xs)[None, :] < 9)
+        zi, xi = np.nonzero(m)
+        front = zs[zi[np.abs(xs[xi]) < 1.5]].max()
+        return m, ConvexHull(np.stack([xs[xi], zs[zi]], 1)).area, front
+
+    levels = [(y, *level(y)) for y in np.arange(neck_y, neck_y + 8, VOX)]
+    jaw = next((k for k in range(1, len(levels)) if levels[k][3] - levels[0][3] > 4), len(levels))
+    y_cut, neck, girth, _ = min(levels[:jaw], key=lambda l: l[2])
+    cut = int(round((y_cut - lo[1]) / VOX))
     solid[cut:] = neck[None]
     zi, xi = np.nonzero(neck)
     axis = (float(xs[xi].mean()), float((zs[zi].min() + zs[zi].max()) / 2))
@@ -89,7 +101,7 @@ def filled_body(size):
     phi = ndimage.gaussian_filter(
         ndimage.distance_transform_edt(filled, sampling=VOX) - ndimage.distance_transform_edt(~filled, sampling=VOX), 0.7
     )
-    return phi, (xs[0], ys[0], zs[0]), axis, neck_y
+    return phi, (xs[0], ys[0], zs[0]), axis, y_cut, girth
 
 
 def surface(phi, lo, axis, top, rows):
@@ -240,8 +252,10 @@ def table(room):
 def main():
     out = {"sectors": SECTORS, "stepCm": DEPTH_STEP, "sizes": {}}
     for size, (neck_cm, yoke_cm) in sizes_table().items():
-        phi, lo, axis, neck_y = filled_body(size)
-        top = neck_y + 4.0
+        phi, lo, axis, neck_y, neck_girth = filled_body(size)
+        top = neck_y + 2.0
+        # A neckband narrower than the neck it goes round is stretched over it: its ring lies just below the narrowest.
+        neck_cm = max(neck_cm, 1.03 * neck_girth)
         rows = int(round(60 / STEP)) + 1
         # Twice: the second time with the axis through the middle of the ring the first found.
         for _ in range(2):

@@ -8,9 +8,14 @@ The bodies the jumpers are settled on, one a size, from Anny
 
 For each size, a body whose chest is the jumper's finished chest less its
 ease, standing with its arms hanging eighteen degrees out from its sides, as a
-jumper is worn. Anny's own bodies span chests of about 78 to 105cm, smallest
-with its gender at 1 and largest at 0; a size beyond that is the largest body
-made wider and deeper, not taller.
+jumper is worn. The chest is measured as a tape measures it: round the torso
+under the arms, the arms down and out of it (chest_of). The body is Anny's
+nearest, along gender, weight and build, at a middling age, height and
+muscle: her bodies span chests of about 70 to 98cm that way, the largest a
+heavy man. Each is then made to measure exactly: its torso a little wider
+and deeper - for the sizes beyond Anny's range, by as much as they want - up to
+its shoulders, its neck as it was, and its arms moved out with its shoulders,
+as they are.
 
 Written to bodies/, in the jumper's frame and in centimetres (x the wearer's
 left, y up, z out of the chest, y = 0 at the armpits):
@@ -93,15 +98,35 @@ def body(phenotype, arm_degrees):
     return out["vertices"][0].numpy().astype(np.float64), out["bone_poses"][0].numpy()
 
 
+def to_jumper(points):
+    """Anny is z up with the front at -y; the jumper is y up with the front at +z."""
+    return np.stack([points[:, 0], points[:, 2], -points[:, 1]], axis=1)
+
+
+def armpit_of(poses):
+    """The armpits' level: a little below the shoulder joints, scaled with the body. And the left shoulder joint."""
+    shoulder = to_jumper(poses[bones.index("upperarm01.L")][None, :3, 3])[0]
+    return shoulder[1] - 0.085 * (shoulder[0] / 0.165), shoulder
+
+
+_torso_faces = faces[~is_arm[faces].any(axis=1)]
+
+
 def chest_of(vertices, poses):
-    """A tape round the fullest part of the chest, measured with the arms raised out of the way."""
-    shoulder = poses[bones.index("upperarm01.L")][:3, 3]
+    """
+    A tape round the chest, as a chest is measured: round the torso, with the
+    arms down and out of it, under the arms - at its fullest within 10cm below
+    the armpits. A tape lies across hollows, so the torso's outline is taken
+    round its convex hull.
+    """
+    v = to_jumper(vertices)
+    armpit, _ = armpit_of(poses)
+    mesh = trimesh.Trimesh(v, _torso_faces, process=False)
     best = 0.0
-    for z in np.linspace(shoulder[2] - 0.2, shoulder[2] - 0.08, 7):
-        section = trimesh.Trimesh(vertices, faces, process=False).section(plane_origin=[0, 0, z], plane_normal=[0, 0, 1])
-        points = np.array(section.vertices)[:, :2]
-        points = points[np.abs(points[:, 0]) < shoulder[0] + 0.02]
-        best = max(best, ConvexHull(points).area)
+    for y in armpit + np.arange(-0.10, 0.021, 0.01):
+        section = mesh.section(plane_origin=[0, y, 0], plane_normal=[0, 1, 0])
+        if section is not None:
+            best = max(best, ConvexHull(np.array(section.vertices)[:, [0, 2]]).area)
     return best
 
 
@@ -109,20 +134,22 @@ _candidates = []
 
 
 def phenotype_for(chest_m):
-    """Along gender, then weight, to the body nearest the chest; and how much wider it must be made."""
+    """
+    The body whose chest is nearest, from Anny's adults of middling age,
+    height and muscle: along gender, weight and build. (A big chest is a
+    heavier body, not a body-builder's: Anny's most muscular men have
+    shoulders that stand out far beyond any jumper's yoke.) And how much wider
+    its torso must be made to measure the chest exactly.
+    """
     if not _candidates:
         base = {k: 0.5 for k in model.phenotype_labels}
         for gender in np.linspace(1, 0, 9):
             for weight in (0.0, 0.5, 1.0):
-                phenotype = dict(base, gender=float(gender), weight=weight)
-                _candidates.append((phenotype, chest_of(*body(phenotype, -60))))
+                for proportions in (0.5, 0.0):
+                    phenotype = dict(base, gender=float(gender), weight=weight, proportions=proportions)
+                    _candidates.append((phenotype, chest_of(*body(phenotype, ARM_DOWN_DEGREES))))
     phenotype, measured = min(_candidates, key=lambda c: abs(c[1] - chest_m))
     return phenotype, chest_m / measured
-
-
-def to_jumper(points):
-    """Anny is z up with the front at -y; the jumper is y up with the front at +z."""
-    return np.stack([points[:, 0], points[:, 2], -points[:, 1]], axis=1)
 
 
 def main():
@@ -133,21 +160,28 @@ def main():
         vertices, poses = body(phenotype, ARM_DOWN_DEGREES)
         joint = lambda name: to_jumper(poses[bones.index(name)][None, :3, 3])[0]
         v = to_jumper(vertices)
-        shoulder_l, shoulder_r = joint("upperarm01.L"), joint("upperarm01.R")
-        # The armpits: a little below the shoulder joints, scaled with the body.
-        armpit_y = shoulder_l[1] - 0.085 * (shoulder_l[0] / 0.165)
+        armpit_y, shoulder_l = armpit_of(poses)
         centre = np.array([0.0, armpit_y, np.mean(v[np.abs(v[:, 1] - armpit_y) < 0.05][:, 2])])
         v = v - centre
-        if widen > 1:
-            v[:, 0] *= widen
-            v[:, 2] *= widen
+        # Made to measure: the torso wider and deeper by as much as the chest wants, the arms moved out with
+        # the shoulders, as they are, and between the two as the arm's bones move a vertex.
+        # The neck is left as it is: the widening goes from all of it at the shoulders to none at the neck's base.
+        shift = (widen - 1) * abs(shoulder_l[0])
+        arm = np.clip(_arm_weight, 0, 1)
+        shoulder_y, neck_y = shoulder_l[1] - centre[1], joint("neck01")[1] - centre[1]
+        def widening(y):
+            return 1 + (widen - 1) * np.clip((neck_y - y) / (neck_y - shoulder_y), 0, 1)
+        torso = widening(v[:, 1])
+        v[:, 0] = (1 - arm) * v[:, 0] * torso + arm * (v[:, 0] + np.sign(v[:, 0]) * shift)
+        v[:, 2] = (1 - arm) * v[:, 2] * torso + arm * v[:, 2]
         v *= 100  # centimetres
 
         def at(name):
             p = (joint(name) - centre) * 100
-            if widen > 1:
-                p[0] *= widen
-                p[2] *= widen
+            if name.startswith(("upperarm", "lowerarm", "wrist")):
+                p[0] += np.sign(p[0]) * shift * 100
+            else:
+                p[[0, 2]] *= widening(p[1] / 100)
             return p
 
         mesh = trimesh.Trimesh(v, faces, process=False)
@@ -180,7 +214,7 @@ def main():
             "size": size,
             "chestCm": size - EASE_CM,
             "phenotype": phenotype,
-            "widened": round(float(widen), 4) if widen > 1 else 1,
+            "widened": round(float(widen), 4),
             "vertices": int(len(v)),
             "triangles": int(len(faces)),
             "grid": {"origin": lo.round(3).tolist(), "step": GRID_CM, "shape": shape.tolist()},

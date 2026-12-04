@@ -1,146 +1,146 @@
 {
  "fitted-106": {
-  "stitches": 81848,
+  "stitches": 81268,
   "inside": 0,
   "wrist": [
-   27.83,
-   -38.65
+   30.02,
+   -37.9
   ]
  },
  "fitted-116": {
-  "stitches": 91792,
-  "inside": 0.0026,
+  "stitches": 90864,
+  "inside": 0,
   "wrist": [
-   28.93,
-   -39.79
+   32.18,
+   -38.12
   ]
  },
  "fitted-126": {
-  "stitches": 102128,
-  "inside": 0.0028,
+  "stitches": 101088,
+  "inside": 0,
   "wrist": [
-   31.66,
-   -39.79
+   34.21,
+   -38.12
   ]
  },
  "fitted-136": {
-  "stitches": 111872,
-  "inside": 0.0029,
+  "stitches": 110808,
+  "inside": 0,
   "wrist": [
-   34.39,
-   -39.79
+   36.25,
+   -38.12
   ]
  },
  "fitted-86": {
-  "stitches": 63824,
+  "stitches": 63776,
   "inside": 0,
   "wrist": [
-   25.69,
-   -36.01
+   25.96,
+   -36.45
   ]
  },
  "fitted-96": {
-  "stitches": 72696,
+  "stitches": 72528,
   "inside": 0,
   "wrist": [
-   25.83,
-   -35.86
+   27.4,
+   -38.37
   ]
  },
  "raglan-106": {
   "stitches": 79868,
-  "inside": 0,
+  "inside": 0.0001,
   "wrist": [
-   27.83,
-   -38.65
+   30.02,
+   -37.9
   ]
  },
  "raglan-116": {
   "stitches": 89452,
-  "inside": 0.0027,
+  "inside": 0,
   "wrist": [
-   28.93,
-   -39.79
+   32.18,
+   -38.12
   ]
  },
  "raglan-126": {
   "stitches": 99632,
-  "inside": 0.0028,
+  "inside": 0,
   "wrist": [
-   31.66,
-   -39.79
+   34.21,
+   -38.12
   ]
  },
  "raglan-136": {
   "stitches": 109500,
-  "inside": 0.0029,
+  "inside": 0,
   "wrist": [
-   34.39,
-   -39.79
+   36.25,
+   -38.12
   ]
  },
  "raglan-86": {
   "stitches": 62516,
   "inside": 0,
   "wrist": [
-   25.69,
-   -36.01
+   25.96,
+   -36.45
   ]
  },
  "raglan-96": {
   "stitches": 71020,
   "inside": 0,
   "wrist": [
-   25.83,
-   -35.86
+   27.4,
+   -38.37
   ]
  },
  "round-106": {
   "stitches": 79008,
-  "inside": 0,
+  "inside": 0.0001,
   "wrist": [
-   27.83,
-   -38.65
+   30.02,
+   -37.9
   ]
  },
  "round-116": {
   "stitches": 88528,
-  "inside": 0.0027,
+  "inside": 0,
   "wrist": [
-   28.93,
-   -39.79
+   32.18,
+   -38.12
   ]
  },
  "round-126": {
   "stitches": 98300,
-  "inside": 0.0028,
+  "inside": 0,
   "wrist": [
-   31.66,
-   -39.79
+   34.21,
+   -38.12
   ]
  },
  "round-136": {
   "stitches": 108052,
-  "inside": 0.0029,
+  "inside": 0,
   "wrist": [
-   34.39,
-   -39.79
+   36.25,
+   -38.12
   ]
  },
  "round-86": {
   "stitches": 61936,
   "inside": 0,
   "wrist": [
-   25.69,
-   -36.01
+   25.96,
+   -36.45
   ]
  },
  "round-96": {
   "stitches": 70236,
   "inside": 0,
   "wrist": [
-   25.83,
-   -35.86
+   27.4,
+   -38.37
   ]
  }
 }

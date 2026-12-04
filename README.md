@@ -37,7 +37,8 @@ To be served at <https://jumpers.whichlooklike.space>.
   has to be settled again, so no server is needed. The pattern names a wool
   and needles to start from for that tension.
 - **Sky:** drag on the jumper, or on the front and back globes, to turn the
-  sky; or start from a preset (the galaxy round the chest, Polaris at the
+  sky; on a touch screen, twist two fingers on the jumper to turn it about
+  your line of sight (in "the view", two fingers come closer instead); or start from a preset (the galaxy round the chest, Polaris at the
   neck, Orion on the heart and others). Or take the sky over a place at a
   time, as the hat site does: find the place by name (sixty thousand towns
   from Wikidata, loaded when first searched), type its coordinates or use
@@ -123,8 +124,16 @@ drawn. Each size's jumper is settled offline on a body from
 out from its sides, as a jumper is worn:
 
 1. `scripts/bodies.py` makes a body per size, whose chest is the finished
-   chest less 10cm of ease. Anny's bodies run to a chest of about 105cm, so
-   bigger sizes are the largest body made wider. It writes the mesh and two
+   chest less 10cm of ease, measured as a tape measures it: round the torso
+   under the arms, the arms down. Each is Anny's nearest body, searched
+   along gender, weight and build at a middling age, height and muscle, then
+   made to measure exactly. Anny's bodies run to a chest of about 98cm that
+   way, a heavy man, so the three biggest sizes are his torso made 8, 18 and
+   28% wider and deeper up to the shoulders, his neck as it is and his arms
+   moved out with his shoulders. (Her most muscular men reach further, but
+   their shoulders stand far out beyond any jumper's yoke.) (Bodies used to be chosen by a hull round
+   the chest with the arms raised, which took in the arms and came out 10%
+   over a tape on the big sizes: those jumpers stood off the body.) It writes the mesh and two
    signed distance fields to `bodies/`: one for the whole skin, and one for
    the torso alone, which the jumper's body and hem rest on. A vertex
    belongs to the arm if the arm's bones carry most of its skinning weight.

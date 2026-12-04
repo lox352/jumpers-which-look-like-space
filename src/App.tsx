@@ -280,7 +280,7 @@ export function App() {
               </div>
               <p className="overlay bottom-left hint">
                 {drag === "sky"
-                  ? "Drag across the jumper to turn the sky inside it. Right-drag, or two fingers, to look round."
+                  ? "Drag across the jumper to turn the sky inside it, or twist two fingers on it to turn the sky round. Right-drag to look round."
                   : "Drag to look round the jumper. Scroll or pinch to come closer."}
                 {!isSettled && " Drawn, not settled on a body: no shape has been settled for this one yet."}
               </p>
