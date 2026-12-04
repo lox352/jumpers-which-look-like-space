@@ -110,8 +110,12 @@ it.each(constructions)("knits a %s jumper's every stitch into exactly the stitch
 });
 
 describe("a fitted yoke, shaped by the body", () => {
-  it.each(sizes.map((size) => [size.id, size] as const))("increases the same either side, size %s", (_, size) => {
-    const g = knit("fitted", size);
+  // Worked out afresh at every tension: the body's room is measured in cm, the rounds and stitches counted at the tension.
+  const gauges = [{ stitches: 28, rows: 32 }, { stitches: 16, rows: 16 }, { stitches: 20, rows: 28 }, { stitches: 36, rows: 36 }, { stitches: 36, rows: 48 }];
+  const cases = sizes.flatMap((size) => gauges.map((gauge) => [size.id, `${gauge.stitches}x${gauge.rows}`, size, gauge] as const));
+
+  it.each(cases)("increases the same either side, size %s at %s", (_, __, size, gauge) => {
+    const g = knit("fitted", size, gauge);
     for (const round of g.rounds.filter((r) => r.piece === Piece.Yoke)) {
       const n = round.length;
       for (let i = 0; i < n; i++) {
@@ -123,27 +127,40 @@ describe("a fitted yoke, shaped by the body", () => {
     }
   });
 
-  it("lies far more evenly on its body than a round yoke increased evenly", () => {
-    const unevenness = (construction: "fitted" | "round") => {
-      const g = knit(construction, sizes[2]);
-      const shaper = new Shaper({ body: bodyFor(sizes[2].chestCm), neck: g.counts.neck, roundsPerCm: g.gauge.rows / 10 });
-      let sum = 0, n = 0;
-      for (const round of g.rounds.filter((r) => r.piece === Piece.Yoke)) {
-        shaper.knit(Array.from({ length: round.length }, (_, i) => (g.kind[round.start + i] === Kind.Increase ? 1 : 0)));
-        sum += shaper.unevenness();
-        n++;
-      }
-      return sum / n;
-    };
-    expect(unevenness("fitted")).toBeLessThan(0.5 * unevenness("round"));
-  });
+  it.each(gauges.map((gauge) => [`${gauge.stitches}x${gauge.rows}`, gauge] as const))(
+    "lies far more evenly on its body than a round yoke increased evenly, at %s", (_, gauge) => {
+      const unevenness = (construction: "fitted" | "round") => {
+        const g = knit(construction, sizes[2], gauge);
+        const shaper = new Shaper({ body: bodyFor(sizes[2].chestCm), neck: g.counts.neck, roundsPerCm: g.gauge.rows / 10 });
+        let sum = 0, n = 0;
+        for (const round of g.rounds.filter((r) => r.piece === Piece.Yoke)) {
+          shaper.knit(Array.from({ length: round.length }, (_, i) => (g.kind[round.start + i] === Kind.Increase ? 1 : 0)));
+          sum += shaper.unevenness();
+          n++;
+        }
+        return sum / n;
+      };
+      expect(unevenness("fitted")).toBeLessThan(0.5 * unevenness("round"));
+    });
 
-  it("never increases in two rounds running", () => {
-    const g = knit("fitted", sizes[2]);
+  it.each(gauges.map((gauge) => [`${gauge.stitches}x${gauge.rows}`, gauge] as const))("never increases in two rounds running, at %s", (_, gauge) => {
+    const g = knit("fitted", sizes[2], gauge);
     const yoke = g.rounds.filter((r) => r.piece === Piece.Yoke);
     yoke.forEach((round, r) => {
       if (r > 0 && round.length > yoke[r - 1].length) expect(yoke[r - 1].length).toBe(r > 1 ? yoke[r - 2].length : g.counts.neck);
     });
+  });
+
+  it("puts the increases where the body grows, whatever the tension: as far down the yoke in cm", () => {
+    // The share of a yoke's increases made by each depth, at two tensions, within a round or two of each other.
+    const made = (gauge: { stitches: number; rows: number }) => {
+      const g = knit("fitted", sizes[2], gauge);
+      const yoke = g.rounds.filter((r) => r.piece === Piece.Yoke);
+      const total = yoke.at(-1)!.length - g.counts.neck;
+      return (cm: number) => (yoke[Math.min(yoke.length - 1, Math.round((cm * gauge.rows) / 10) - 1)].length - g.counts.neck) / total;
+    };
+    const fine = made({ stitches: 36, rows: 40 }), coarse = made({ stitches: 18, rows: 22 });
+    for (const cm of [3, 6, 10, 14, 18]) expect(Math.abs(fine(cm) - coarse(cm))).toBeLessThan(0.08);
   });
 });
 

@@ -30,7 +30,9 @@ To be served at <https://jumpers.whichlooklike.space>.
   next, grey behind.
 - **Tension:** 28 stitches and 32 rounds to 10cm as standard, or any from
   16 to 36 stitches, with at least as many rounds. The jumper is knitted
-  afresh at that tension, and the shape settled on a body at the standard
+  afresh at that tension: its counts, its shaping and, on a fitted yoke,
+  where each round's increases go, worked out from the body in centimetres
+  and counted in that tension's stitches and rounds. The shape settled on a body at the standard
   one is carried over to its stitches in the page (`garment/transfer.ts`):
   each stitch takes its place from the settled stitches at the same place
   in the same piece, the same way down it and the same way round. Nothing
