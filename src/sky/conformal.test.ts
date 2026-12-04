@@ -1,42 +1,43 @@
 import { describe, expect, it } from "vitest";
 import { Kind, Piece, knit } from "../garment/garment";
 import { sizeById } from "../garment/sizes";
-import { nearestStitch } from "./chart";
-import { conformal, meshOf } from "./conformal";
-import { SHEETS, prepare, sheetsOf } from "./projection";
-import { chartSky } from "./chart";
+import { chartSky, nearestStitch } from "./chart";
+import { conformal, fabricTriangles, fromTheKnitting } from "./conformal";
+import { prepare, sheetsOf } from "./projection";
 import { presets } from "./rotation";
 
 /*
  * The conformal projection, on a jumper as it is drawn, worked out at a
- * coarse tension and carried back: closed meshes, angles kept, and the
- * whole sky on the yoke and body, and again on each sleeve.
+ * coarse tension and carried back: angles kept, the whole sky on the yoke
+ * and body, the sky beside it on each sleeve, and the sleeves meeting the
+ * yoke they are knitted from.
  */
 const garment = knit("round", sizeById("86"));
 const coarse = knit("round", sizeById("86"), { stitches: 16, rows: 16 });
 
 describe("the conformal projection", () => {
-  it("meshes the yoke and body, and each sleeve, into a closed surface with no handles", () => {
-    for (let sheet = 0; sheet < SHEETS; sheet++) {
-      const mesh = meshOf(coarse, undefined, sheet);
-      const uses = new Map<string, number>();
-      const t = mesh.triangles;
-      for (let f = 0; f < t.length; f += 3) {
-        for (let e = 0; e < 3; e++) {
-          const a = t[f + e], b = t[f + ((e + 1) % 3)];
-          const key = a < b ? `${a},${b}` : `${b},${a}`;
-          uses.set(key, (uses.get(key) ?? 0) + 1);
-        }
+  it("meshes every stitch of the fabric, each edge between at most two triangles", () => {
+    const t = fabricTriangles(coarse);
+    const uses = new Map<string, number>();
+    for (let f = 0; f < t.length; f += 3) {
+      for (let e = 0; e < 3; e++) {
+        const a = t[f + e], b = t[f + ((e + 1) % 3)];
+        const key = a < b ? `${a},${b}` : `${b},${a}`;
+        uses.set(key, (uses.get(key) ?? 0) + 1);
       }
-      // Every edge between two triangles, and V - E + F = 2: a sphere.
-      expect([...uses.values()].every((n) => n === 2)).toBe(true);
-      const used = new Set(t);
-      expect(used.size - uses.size + t.length / 3).toBe(2);
-      // The neck, the hem and two armholes; a sleeve's top and its cuff.
-      expect(mesh.caps).toBe(sheet === 0 ? 4 : 2);
     }
-    // All together, the gaps under the arms too.
-    expect(meshOf(coarse).caps).toBe(8);
+    expect([...uses.values()].every((n) => n <= 2)).toBe(true);
+    const used = new Set(t);
+    for (let s = 0; s < coarse.count; s++) if (coarse.kind[s] !== Kind.Rib) expect(used.has(s)).toBe(true);
+  });
+
+  it("starts from the knitting: each round a line of latitude, the yoke's spaced evenly from the middle of the front", () => {
+    const { lon, u } = fromTheKnitting(coarse, coarse.position);
+    for (const r of coarse.rounds) {
+      if (r.rib) continue;
+      for (let k = 1; k < r.length; k++) expect(u[r.start + k]).toBe(u[r.start]);
+      if (r.piece === Piece.Yoke) expect(Math.abs(lon[r.start + r.length / 2])).toBeLessThan((2 * Math.PI) / r.length);
+    }
   });
 
   const { directions: d } = conformal(garment, { coarse });
@@ -64,56 +65,83 @@ describe("the conformal projection", () => {
     expect(Math.abs(median(aspects) - 1)).toBeLessThan(0.1);
   });
 
-  it("gives each sleeve a sky of its own, the yoke and body another, and keeps the neck up", () => {
-    // The sky each piece holds: each stitch's cell, along its round by up its wale, within its piece.
+  it("gives the yoke and body the whole sky, each sleeve the sky beside it, the neck up and the hem down", () => {
+    // The sky each piece holds: each stitch's cell, along its round by up its wale, within its sheet.
     const held = new Map<number, number>();
     for (const round of garment.rounds) {
       if (round.rib) continue;
       for (let k = 0; k < round.length; k++) {
         const a = round.start + k, b = round.start + ((k + 1) % round.length), c = garment.below[a];
         if (c < 0 || garment.kind[c] === Kind.Rib || sheets[c] !== sheets[a]) continue;
+        // Not across a sleeve's underarm, where its sky is cut.
+        if (sheets[a] > 0 && k === round.length - 1) continue;
         held.set(round.piece, (held.get(round.piece) ?? 0) + angle(a, b) * angle(a, c));
       }
     }
     const share = (piece: number) => (held.get(piece) ?? 0) / (4 * Math.PI);
+    expect(share(Piece.Body) + share(Piece.Yoke)).toBeGreaterThan(0.85);
+    expect(share(Piece.Body) + share(Piece.Yoke)).toBeLessThan(1.15);
     for (const sleeve of [Piece.SleeveLeft, Piece.SleeveRight]) {
-      expect(share(sleeve)).toBeGreaterThan(0.9);
-      expect(share(sleeve)).toBeLessThan(1.15);
+      expect(share(sleeve)).toBeGreaterThan(0.12);
+      expect(share(sleeve)).toBeLessThan(0.35);
     }
-    expect(share(Piece.Body) + share(Piece.Yoke)).toBeGreaterThan(0.9);
-    const mean = (r: { start: number; length: number }, from = 0, to = r.length) => {
+    const mean = (r: { start: number; length: number }) => {
       const m = [0, 0, 0];
-      for (let k = from; k < to; k++) for (let x = 0; x < 3; x++) m[x] += d[3 * (r.start + k) + x] / (to - from);
+      for (let k = 0; k < r.length; k++) for (let x = 0; x < 3; x++) m[x] += d[3 * (r.start + k) + x] / r.length;
       return m;
     };
-    expect(mean(garment.rounds.find((r) => r.piece === Piece.Yoke)!)[1]).toBeGreaterThan(0.5);
-    // A sleeve's top looks up, its last round down, and the outside of its arm out to the side.
+    const fabricRounds = (piece: number) => garment.rounds.filter((r) => r.piece === piece && !r.rib);
+    expect(mean(fabricRounds(Piece.Yoke)[0])[1]).toBeGreaterThan(0.5);
+    expect(mean(fabricRounds(Piece.Body).at(-1)!)[1]).toBeLessThan(-0.5);
+    // A sleeve's sky is the sky beside the body's side under it: out to the wearer's right for the right sleeve.
     for (const [sleeve, side] of [[Piece.SleeveRight, -1], [Piece.SleeveLeft, 1]] as const) {
-      const rounds = garment.rounds.filter((r) => r.piece === sleeve);
-      expect(mean(rounds[0])[1]).toBeGreaterThan(0.6);
-      expect(mean(rounds.at(-1)!)[1]).toBeLessThan(-0.6);
+      const rounds = fabricRounds(sleeve);
       const middle = rounds[Math.floor(rounds.length / 2)];
-      const outside = middle.start + Math.floor(middle.length / 2);
-      expect(d[3 * outside] * side).toBeGreaterThan(0.5);
+      expect(mean(middle)[0] * side).toBeGreaterThan(0.5);
+      expect(mean(rounds[0])[1]).toBeGreaterThan(mean(rounds.at(-1)!)[1] + 0.5);
     }
   });
 
-  it("puts nearly all the sky on each sheet, and a bright star on each", () => {
+  it("joins each sleeve to the yoke it is knitted from, nearly seamlessly", () => {
+    for (const piece of [Piece.SleeveLeft, Piece.SleeveRight]) {
+      const rounds = garment.rounds.filter((r) => r.piece === piece && !r.rib);
+      // A round's height of sky near the top of the sleeve.
+      const steps: number[] = [];
+      for (const r of rounds.slice(1, 7)) for (let k = 0; k < r.length; k++) steps.push(angle(r.start + k, garment.below[r.start + k]));
+      steps.sort((a, b) => a - b);
+      const typical = steps[steps.length >> 1];
+      const jumps: number[] = [];
+      for (let k = 0; k < rounds[0].length; k++) {
+        const a = rounds[0].start + k, c = garment.below[a];
+        if (c >= 0 && garment.piece[c] === Piece.Yoke) jumps.push(angle(a, c) / typical);
+      }
+      jumps.sort((a, b) => a - b);
+      expect(jumps.length).toBeGreaterThan(0);
+      expect(jumps[jumps.length >> 1]).toBeLessThan(3);
+    }
+  });
+
+  it("puts nearly all the sky on the yoke and body, a share of it on each sleeve, and bright stars on each", () => {
     const { beads } = prepare(d, undefined, sheets);
-    for (const filed of beads) {
-      let found = 0;
+    const found = beads.map((filed) => {
+      let n = 0;
       const tries = 2000;
       for (let k = 0; k < tries; k++) {
         const y = 1 - (2 * (k + 0.5)) / tries, r = Math.sqrt(1 - y * y), t = k * Math.PI * (3 - Math.sqrt(5));
-        if (nearestStitch(filed, r * Math.cos(t), y, r * Math.sin(t)) >= 0) found++;
+        if (nearestStitch(filed, r * Math.cos(t), y, r * Math.sin(t)) >= 0) n++;
       }
-      expect(found / tries).toBeGreaterThan(0.85);
+      return n / tries;
+    });
+    expect(found[0]).toBeGreaterThan(0.85);
+    for (const f of found.slice(1)) {
+      expect(f).toBeGreaterThan(0.12);
+      expect(f).toBeLessThan(0.4);
     }
-    const sky = chartSky(garment, d, beads, { rotation: presets[0].matrix, mirrored: true, magnitudeLimit: 1.5, milkyWay: "solid", outline: 1 });
+    const sky = chartSky(garment, d, beads, { rotation: presets[0].matrix, mirrored: true, magnitudeLimit: 2.5, milkyWay: "solid", outline: 1 });
     const on = [0, 0, 0];
     for (const b of sky.beads) on[sheets[b.stitch]]++;
-    // Not every star finds a stitch of its own on each, but most do.
-    expect(Math.min(...on)).toBeGreaterThan(0.7 * Math.max(...on));
-    expect(sky.beads.length).toBeGreaterThan(2 * Math.max(...on));
+    expect(on[1]).toBeGreaterThan(0);
+    expect(on[2]).toBeGreaterThan(0);
+    expect(on[0]).toBeGreaterThan(Math.max(on[1], on[2]));
   });
 });

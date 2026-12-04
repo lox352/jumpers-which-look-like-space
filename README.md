@@ -64,24 +64,25 @@ To be served at <https://jumpers.whichlooklike.space>.
     both take the Milky Way, but only the sleeve takes the stars.
   - *Evenly spread:* the knitting is blown up to a sphere, so that equal
     areas of knitting hold equal areas of sky. This runs in a worker.
-  - *Conformal:* the knitting is laid onto the sphere keeping every angle,
-    so a constellation keeps its shape wherever it falls, only larger or
-    smaller (`src/sky/conformal.ts`). A conformal map of a long, narrow tube
-    shrinks the sky along it exponentially: laid on with the rest, a sleeve
-    held about 1% of the sky. So the yoke and body are laid on one sphere and
-    each sleeve on a sphere of its own, and a star can be on the jumper three
-    times. Each is meshed round by round, its openings (neck, hem, armholes;
-    a sleeve's top and cuff) capped to make a closed surface. The cotangent
-    Laplacian is then solved with one point sent to infinity (Angenent and
-    Haker's method), and the plane is wrapped onto the sphere by inverse
-    stereographic projection. A Möbius transformation balances the fabric's
-    area about the sphere's centre. The yoke and body are turned to face as
-    the radial projection does; a sleeve as if seen from inside the arm, the
-    shoulder up, the wrist down and each side of the arm looking out the way
-    it faces. A sleeve comes out as a Mercator chart wrapped round the arm:
-    most of its sky in its middle, little at either end. The solves run at a
-    coarse 16 by 16 tension and are carried back to yours, a second or two in
-    a worker.
+  - *Conformal:* each stitch is given a longitude and a latitude that keep
+    the shapes of the jumper as it hangs, so a constellation keeps its shape
+    wherever it falls, only larger or smaller (`src/sky/conformal.ts`). No
+    map onto a long, narrow tube like a sleeve can show each star once, keep
+    shapes and spread the sky evenly (a tube's conformal map is a Mercator
+    chart, its sky crowded into the middle), so a sleeve shows the sky beside
+    it instead, and a star near the side of the body can be on the jumper
+    twice. It starts from the knitting alone, as the hat site does: each
+    round of the yoke and body a line of latitude, spaced as a Mercator chart
+    spaces them, and each sleeve copying the side of the body under it at
+    the same scale, cut down the underarm. Then every stitch is moved, all at
+    once, to where the settled shape's angles are kept best: a least-squares
+    conformal map (Lévy and others, 2002) over the knitting's triangles as
+    they hang, with gentler pulls back towards the knitting's own layout
+    (which keeps each sleeve its share of the sky) and towards level rounds
+    (so the sleeves meet the yoke they are knitted from). The body is cut at
+    the back marker and each sleeve joined only at the shoulder. It is
+    solved at a coarse 16 by 16 tension and carried back to yours, a second
+    or two in a worker.
 - **Milky Way:** a solid band at one of five outlines, or a halftone of all
   five brightnesses.
 - **Stars:** every star brighter than a magnitude you choose becomes a bead.

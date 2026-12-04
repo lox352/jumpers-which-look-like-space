@@ -1,73 +1,158 @@
 import { Garment, Kind, Piece } from "../garment/garment";
 import { transferShape } from "../garment/transfer";
-import { SHEETS, alignTo, radial, sheetsOf } from "./projection";
 
 /*
- * The conformal projection: the knitting laid onto the sphere keeping every
- * angle, so that a small shape - a constellation's corner, a star's spacing
- * from its neighbours - comes out the same shape on the jumper as in the
- * sky, only larger or smaller. What it cannot keep is size: a conformal map
- * of a long, narrow tube shrinks the sky along it exponentially. Laid on
- * with the rest, a sleeve held a sliver of sky, magnified. So each sleeve
- * is laid on a sphere of its own, and the yoke and body on another: a star
- * can be on the jumper three times, once on each.
+ * The conformal projection: each stitch given a longitude and a latitude so
+ * that a small shape - a constellation's corner, a star's spacing from its
+ * neighbours - comes out as nearly as it can the same shape on the jumper,
+ * as it hangs, as in the sky.
  *
- * How, for each of the three:
+ * A sleeve is a long, narrow tube, and no map of the sky onto one can show
+ * each star once, keep every shape and spread the sky evenly: a tube's
+ * conformal map is a Mercator chart, its sky crowded into the middle. So a
+ * sleeve shows the sky beside it instead: the stretch the body's side under
+ * it shows, carried on down the arm at the body's scale. A star near the
+ * side can be on the jumper twice, on the body and on the sleeve.
  *
- * 1. The knitting is a mesh: each round's stitches joined to the stitches of
- *    the round before that they were worked into, in triangles. The ribs are
- *    left out, so the neck, the hem and the cuffs are openings; so are the
- *    armholes, where the sleeves are left out of the body's mesh and the
- *    body out of theirs. Each is closed with a cap, one point at its middle
- *    joined to every stitch round its edge, making a closed surface with no
- *    handles: one that can be laid onto a sphere.
- * 2. Laid onto the plane first, conformally, with one triangle sent out to
- *    infinity (on the chest, or halfway down the outside of the arm): the
- *    cotangent Laplacian solved against the derivative of a point there,
- *    after Angenent and Haker ("Conformal surface parameterization for
- *    texture mapping", 2000). The plane is then wrapped onto the sphere by
- *    inverse stereographic projection, which keeps angles too.
- * 3. A conformal map is only settled up to a Möbius transformation, which
- *    can slide any part of it over most of the sphere. The one chosen is the
- *    one that balances the knitting: equal areas of fabric weighed as equal
- *    masses on the sphere, their centre at the sphere's centre. A sleeve
- *    comes out as a Mercator chart does, wrapped round the arm: most of its
- *    sky in its middle, its two ends at the poles.
- * 4. Turned, as nearly as a rotation allows: the yoke and body onto where
- *    the radial projection looks, so the neck is up and the chest forward; a
- *    sleeve as if seen from inside the arm, each side of it looking out the
- *    way it faces, the shoulder's end up and the wrist's down.
+ * How:
+ *
+ * 1. From the knitting alone, as the hat site does it. Every round of the
+ *    yoke and body is a line of latitude, its stitches spaced evenly from
+ *    the middle of the front, the back marker at 180 degrees. Each round is
+ *    as far below the last as a Mercator chart puts it - a round's height
+ *    against its length - so a stitch's patch of sky is the stitch's shape.
+ *    Below the divide the round is shorter: the front and back ease from
+ *    the yoke's spacing to the body's over 8cm, and the cast-on under each
+ *    arm takes up the rest. Each sleeve copies the body's side round for
+ *    round at the body's scale, either side of the side's middle, cut down
+ *    the underarm where its rounds start.
+ * 2. Fitted to the settled jumper: every stitch's longitude and latitude
+ *    moved, all at once, to wherever the settled shape's angles are kept
+ *    best - a least-squares conformal map (Lévy, Petitjean, Ray and
+ *    Maillot, 2002) over the knitting's triangles as they hang. Held to the
+ *    knitting by two gentler pulls: each stitch towards where 1 put it,
+ *    which keeps each sleeve its share of the sky (fitted freely, a sleeve
+ *    shrinks to the width of the cast-on it meets at the armhole), and each
+ *    round towards level, so the sleeves meet the yoke they are knitted
+ *    from. The body is cut at the back marker, the longitude running on by
+ *    a whole turn across it, and each sleeve down its underarm; a sleeve is
+ *    joined to the yoke at the shoulder, not to the body under the arm.
+ *    Solved by conjugate gradients on the least-squares problem, started
+ *    from 1.
+ * 3. Onto the sphere as a Mercator chart: the latitude from the fitted
+ *    height by the Gudermannian, the equator halfway between the neck and
+ *    the hem.
  */
 
 export interface ConformalOptions {
   positions?: Float32Array;
   onProgress?: (fraction: number) => void;
-  /** How closely the plane's solve is made: the residual, as a share of where it started. */
+  /** How closely the fit is solved: its gradient, squared, as a share of where it started. */
   tolerance?: number;
   /**
    * The same jumper knitted at a coarse tension, to work the map out on and
-   * carry back: it is smooth from stitch to stitch, so a quarter of the
-   * stitches find it as well, in a fraction of the time.
+   * carry back: the map is smooth from stitch to stitch, so a quarter of
+   * the stitches find it as well, in a fraction of the time.
    */
   coarse?: Garment;
 }
 
-export interface Mesh {
-  /** Every vertex: the stitches, by id, then a cap's middle for each opening. */
-  positions: Float64Array;
-  vertices: number;
-  triangles: Int32Array;
-  /** How many caps were added, and the first cap's vertex. */
-  caps: number;
+export interface ConformalResult {
+  directions: Float32Array;
+  /** How many steps the fit's solve took. */
+  iterations: number;
 }
+
+/** How hard each stitch is pulled towards its place from the knitting alone, against the fit to the settled shape. */
+const TOWARD_KNITTING = 3;
+/** How hard each round is pulled towards level. */
+const LEVEL = 1;
+/** Over how far below the divide the front and back ease from the yoke's spacing to the body's, in cm. */
+const EASE_CM = 8;
+
+const isSleeve = (piece: number) => piece === Piece.SleeveLeft || piece === Piece.SleeveRight;
+
+/** The Gudermannian: a Mercator chart's height to latitude. */
+const gd = (u: number) => Math.atan(Math.sinh(u));
+
+/**
+ * 1 above: each fabric stitch's longitude (radians, 0 at the middle of the
+ * front, growing towards the wearer's left) and Mercator height u (growing
+ * down from the neck), from the knitting alone. `positions` only says which
+ * way round each sleeve's rounds run, so a sleeve isn't laid on mirrored.
+ */
+export const fromTheKnitting = (g: Garment, positions: Float32Array) => {
+  const lon = new Float64Array(g.count), u = new Float64Array(g.count);
+  const bodyLength = g.counts.body * g.stitchCm;
+  const height = new Float64Array(g.rounds.length).fill(NaN);
+  let down = 0, divide = 0;
+  for (const piece of [Piece.Yoke, Piece.Body]) {
+    for (const r of g.rounds) {
+      if (r.piece !== piece || r.rib) continue;
+      down += (2 * Math.PI * g.rowCm) / (r.length * g.stitchCm);
+      height[g.rounds.indexOf(r)] = down;
+    }
+    if (piece === Piece.Yoke) divide = down;
+  }
+  for (const piece of [Piece.SleeveLeft, Piece.SleeveRight]) {
+    let s = divide;
+    for (const r of g.rounds) {
+      if (r.piece !== piece || r.rib) continue;
+      s += (2 * Math.PI * g.rowCm) / bodyLength;
+      height[g.rounds.indexOf(r)] = s;
+    }
+  }
+
+  const { back: B, underarm: U, sleeveTop: S, body: bodyCount } = g.counts;
+  const half = B / 2, yokeCount = 2 * B + 2 * S;
+  const bodyRounds = g.rounds.filter((r) => r.piece === Piece.Body && !r.rib);
+  // A body round's stitches from the back marker: half the back, an underarm, the front, an underarm, half the back.
+  const bodyLon = (j: number, k: number) => {
+    const t = Math.min(1, ((j + 0.5) * g.rowCm) / EASE_CM);
+    const d = (1 - t) * ((2 * Math.PI) / yokeCount) + t * ((2 * Math.PI) / bodyCount);
+    const under = (2 * Math.PI - 2 * B * d) / (2 * U);
+    let at = -Math.PI, left = k;
+    for (const [n, w] of [[half, d], [U, under], [B, d], [U, under], [half, d]]) {
+      if (left < n) return at + (left + 0.5) * w;
+      at += n * w;
+      left -= n;
+    }
+    return at;
+  };
+  // The middle of the body's side under each sleeve, in stitches from the back marker.
+  const sideOf = (piece: number) => (piece === Piece.SleeveRight ? half + U / 2 : half + U + B + U / 2);
+  // Which way a sleeve's rounds run against the body's side under it, a quarter of the way down.
+  const way = new Map<number, number>();
+  for (const piece of [Piece.SleeveLeft, Piece.SleeveRight]) {
+    const rounds = g.rounds.filter((x) => x.piece === piece && !x.rib);
+    const sleeve = rounds[Math.floor(rounds.length / 4)], body = bodyRounds[Math.floor(rounds.length / 4)];
+    const tangent = (r: { start: number; length: number }, k: number) =>
+      [0, 2].map((x) => positions[3 * (r.start + ((k + 1) % r.length)) + x] - positions[3 * (r.start + ((k - 1 + r.length) % r.length)) + x]);
+    const a = tangent(sleeve, Math.floor(sleeve.length / 2)), b = tangent(body, sideOf(piece));
+    way.set(piece, Math.sign(a[0] * b[0] + a[1] * b[1]) || 1);
+  }
+  g.rounds.forEach((r, ri) => {
+    if (r.rib) return;
+    const j = r.piece === Piece.Body ? bodyRounds.indexOf(r) : -1;
+    for (let k = 0; k < r.length; k++) {
+      const s = r.start + k;
+      u[s] = height[ri];
+      if (isSleeve(r.piece)) {
+        const centre = (2 * Math.PI * (sideOf(r.piece) - bodyCount / 2)) / bodyCount;
+        lon[s] = centre + (way.get(r.piece)! * 2 * Math.PI * (k - r.length / 2)) / bodyCount;
+      } else if (r.piece === Piece.Body) lon[s] = bodyLon(j, k);
+      else lon[s] = (2 * Math.PI * (k - r.length / 2 + 0.5)) / r.length;
+    }
+  });
+  return { lon, u };
+};
 
 /** The furthest along the round before that one stitch's triangles reach to the next stitch's. */
 const FAN = 10;
 
-/** The knitting as a closed mesh of triangles: see 1 above. Given `sheet`, only that surface, its openings capped too. */
-export const meshOf = (g: Garment, positions: Float32Array = g.position, sheet?: number): Mesh => {
-  const on = sheet === undefined ? undefined : sheetsOf(g);
-  const fabric = (i: number) => i >= 0 && g.kind[i] !== Kind.Rib && (!on || on[i] === sheet);
+/** The knitting's triangles, ribs left out: each round's stitches joined to the stitches of the round before that they were worked into. */
+export const fabricTriangles = (g: Garment) => {
+  const fabric = (i: number) => i >= 0 && g.kind[i] !== Kind.Rib;
   const tris: number[] = [];
   for (const round of g.rounds) {
     if (round.rib) continue;
@@ -92,161 +177,36 @@ export const meshOf = (g: Garment, positions: Float32Array = g.position, sheet?:
       tris.push(a, d, b);
     }
   }
-
-  // The edges only one triangle has are the openings' edges: walked round, each opening is capped.
-  const key = (a: number, b: number) => (a < b ? a * 4294967296 + b : b * 4294967296 + a);
-  const uses = new Map<number, number>();
-  for (let t = 0; t < tris.length; t += 3) {
-    for (let e = 0; e < 3; e++) {
-      const k = key(tris[t + e], tris[t + ((e + 1) % 3)]);
-      uses.set(k, (uses.get(k) ?? 0) + 1);
-    }
-  }
-  const edgeOf = new Map<number, number[]>();
-  uses.forEach((count, k) => {
-    if (count !== 1) return;
-    const a = Math.floor(k / 4294967296), b = k % 4294967296;
-    (edgeOf.get(a) ?? edgeOf.set(a, []).get(a)!).push(b);
-    (edgeOf.get(b) ?? edgeOf.set(b, []).get(b)!).push(a);
-  });
-  const loops: number[][] = [];
-  const walked = new Set<number>();
-  edgeOf.forEach((_, from) => {
-    if (walked.has(from)) return;
-    const loop = [from];
-    walked.add(from);
-    let prev = -1, at = from;
-    for (;;) {
-      const next = edgeOf.get(at)!.find((v) => v !== prev && (!walked.has(v) || (v === from && loop.length > 2)));
-      if (next === undefined || next === from) break;
-      loop.push(next);
-      walked.add(next);
-      prev = at;
-      at = next;
-    }
-    if (loop.length > 2) loops.push(loop);
-  });
-
-  const vertices = g.count + loops.length;
-  const out = new Float64Array(vertices * 3);
-  for (let i = 0; i < g.count * 3; i++) out[i] = positions[i];
-  loops.forEach((loop, h) => {
-    const c = g.count + h;
-    for (const v of loop) for (let x = 0; x < 3; x++) out[3 * c + x] += positions[3 * v + x] / loop.length;
-    loop.forEach((v, k) => tris.push(c, v, loop[(k + 1) % loop.length]));
-  });
-  return { positions: out, vertices, triangles: Int32Array.from(tris), caps: loops.length };
+  return tris;
 };
 
-/** The cotangent Laplacian, as a sparse symmetric matrix by rows, and each vertex's share of the area. */
-const laplacian = (mesh: Mesh) => {
-  const { positions: p, triangles: t, vertices: n } = mesh;
-  const weights = new Map<number, number>();
-  const diagonal = new Float64Array(n);
-  const area = new Float64Array(n);
-  const add = (a: number, b: number, w: number) => {
-    const k = a < b ? a * 4294967296 + b : b * 4294967296 + a;
-    weights.set(k, (weights.get(k) ?? 0) + w);
-    diagonal[a] += w;
-    diagonal[b] += w;
-  };
-  for (let f = 0; f < t.length; f += 3) {
-    const v = [t[f], t[f + 1], t[f + 2]];
-    const e = (a: number, b: number) => [p[3 * b] - p[3 * a], p[3 * b + 1] - p[3 * a + 1], p[3 * b + 2] - p[3 * a + 2]];
-    const u = e(v[0], v[1]), w = e(v[0], v[2]);
-    const cx = u[1] * w[2] - u[2] * w[1], cy = u[2] * w[0] - u[0] * w[2], cz = u[0] * w[1] - u[1] * w[0];
-    const twice = Math.hypot(cx, cy, cz);
-    if (twice < 1e-9) continue;
-    for (const x of v) area[x] += twice / 6;
-    for (let k = 0; k < 3; k++) {
-      // The angle at v[k], opposite the edge between the other two.
-      const o = v[k], a = v[(k + 1) % 3], b = v[(k + 2) % 3];
-      const ea = e(o, a), eb = e(o, b);
-      const cot = (ea[0] * eb[0] + ea[1] * eb[1] + ea[2] * eb[2]) / twice;
-      add(a, b, cot / 2);
-    }
-  }
-  // By rows, both halves.
-  const count = new Int32Array(n + 1);
-  weights.forEach((_, k) => { count[Math.floor(k / 4294967296) + 1]++; count[(k % 4294967296) + 1]++; });
-  for (let i = 0; i < n; i++) count[i + 1] += count[i];
-  const column = new Int32Array(count[n]);
-  const value = new Float64Array(count[n]);
-  const fill = count.slice(0, n);
-  weights.forEach((w, k) => {
-    const a = Math.floor(k / 4294967296), b = k % 4294967296;
-    column[fill[a]] = b; value[fill[a]++] = -w;
-    column[fill[b]] = a; value[fill[b]++] = -w;
-  });
-  return { start: count, column, value, diagonal, area };
-};
+/** A sparse matrix by rows, for least squares. */
+interface Rows { start: number[]; column: number[]; value: number[]; rhs: number[] }
 
-type Sparse = ReturnType<typeof laplacian>;
-
-const multiply = (L: Sparse, x: Float64Array, out: Float64Array) => {
-  const { start, column, value, diagonal } = L;
-  for (let i = 0; i < diagonal.length; i++) {
-    let s = diagonal[i] * x[i];
-    for (let k = start[i]; k < start[i + 1]; k++) s += value[k] * x[column[k]];
+const multiply = (r: Rows, x: Float64Array, out: Float64Array) => {
+  const m = r.rhs.length;
+  for (let i = 0; i < m; i++) {
+    let s = 0;
+    const end = i + 1 < m ? r.start[i + 1] : r.column.length;
+    for (let k = r.start[i]; k < end; k++) s += r.value[k] * x[r.column[k]];
     out[i] = s;
   }
 };
-
-/** Conjugate gradients, with the diagonal for a preconditioner: L is only semi-definite, and b has no constant part, so it converges in the rest. */
-const solve = (L: Sparse, b: Float64Array, tolerance: number, onStep?: (k: number) => void) => {
-  const n = b.length;
-  const x = new Float64Array(n), r = b.slice(), z = new Float64Array(n), q = new Float64Array(n);
-  const inverse = L.diagonal.map((d) => (d > 1e-12 ? 1 / d : 0));
-  for (let i = 0; i < n; i++) z[i] = r[i] * inverse[i];
-  const p = z.slice();
-  let rz = 0;
-  for (let i = 0; i < n; i++) rz += r[i] * z[i];
-  let norm0 = 0;
-  for (let i = 0; i < n; i++) norm0 += r[i] * r[i];
-  norm0 = Math.sqrt(norm0);
-  let iterations = 0;
-  for (; iterations < 40000; iterations++) {
-    multiply(L, p, q);
-    let pq = 0;
-    for (let i = 0; i < n; i++) pq += p[i] * q[i];
-    const alpha = rz / pq;
-    let norm = 0;
-    for (let i = 0; i < n; i++) {
-      x[i] += alpha * p[i];
-      r[i] -= alpha * q[i];
-      norm += r[i] * r[i];
-    }
-    if (Math.sqrt(norm) < tolerance * norm0) break;
-    for (let i = 0; i < n; i++) z[i] = r[i] * inverse[i];
-    let rzNext = 0;
-    for (let i = 0; i < n; i++) rzNext += r[i] * z[i];
-    const beta = rzNext / rz;
-    rz = rzNext;
-    for (let i = 0; i < n; i++) p[i] = z[i] + beta * p[i];
-    if (onStep && iterations % 50 === 0) onStep(iterations);
+const multiplyTransposed = (r: Rows, y: Float64Array, out: Float64Array) => {
+  out.fill(0);
+  const m = r.rhs.length;
+  for (let i = 0; i < m; i++) {
+    const end = i + 1 < m ? r.start[i + 1] : r.column.length;
+    for (let k = r.start[i]; k < end; k++) out[r.column[k]] += r.value[k] * y[i];
   }
-  return { x, iterations };
 };
-
-/**
- * The hyperbolic translation of the ball that takes the point `a` inside it
- * to its centre, applied to a point on the sphere: it spreads the sphere out
- * from the direction of `a` and gathers it in towards the opposite one.
- */
-const translate = (x: number[], a: number[]): number[] => {
-  const aa = a[0] * a[0] + a[1] * a[1] + a[2] * a[2];
-  const d = [x[0] - a[0], x[1] - a[1], x[2] - a[2]];
-  const dd = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
-  const out = [0, 1, 2].map((k) => ((1 - aa) * d[k] - dd * a[k]) / dd);
-  const l = Math.hypot(out[0], out[1], out[2]) || 1;
-  return out.map((v) => v / l);
+const residual = (r: Rows, x: Float64Array) => {
+  const y = new Float64Array(r.rhs.length);
+  multiply(r, x, y);
+  let e = 0;
+  for (let i = 0; i < y.length; i++) e += (y[i] - r.rhs[i]) ** 2;
+  return e;
 };
-
-export interface ConformalResult {
-  directions: Float32Array;
-  /** How many steps the plane's solve took. */
-  iterations: number;
-}
 
 export const conformal = (g: Garment, options: ConformalOptions = {}): ConformalResult => {
   const positions = options.positions ?? g.position;
@@ -261,138 +221,167 @@ export const conformal = (g: Garment, options: ConformalOptions = {}): Conformal
     }
     return { directions, iterations: found.iterations };
   }
-  const sheet = sheetsOf(g);
-  const directions = new Float32Array(g.count * 3);
+
+  const known = fromTheKnitting(g, positions);
+  options.onProgress?.(0.02);
+
+  // Each stitch's place round its round, to find the sleeves' underarm cut.
+  const along = new Float64Array(g.count);
+  for (const r of g.rounds) for (let k = 0; k < r.length; k++) along[r.start + k] = k / r.length;
+  // The triangles fitted: oriented as 1 lays them, with the longitude's whole turn across the back marker.
+  const all = fabricTriangles(g);
+  const tris: number[] = [], turns: number[] = [];
+  for (let t = 0; t < all.length; t += 3) {
+    const v = [all[t], all[t + 1], all[t + 2]];
+    const sleeve = v.filter((s) => isSleeve(g.piece[s]));
+    if (sleeve.length && v.some((s) => g.piece[s] === Piece.Body)) continue; // under the arm: cut
+    if (sleeve.length) {
+      const f = sleeve.map((s) => along[s]);
+      if (Math.max(...f) - Math.min(...f) > 0.5) continue; // down the sleeve's underarm: cut
+    }
+    const turn = [0, 0, 0];
+    const lons = v.filter((s) => !isSleeve(g.piece[s])).map((s) => known.lon[s]);
+    if (lons.length && Math.max(...lons) - Math.min(...lons) > Math.PI) {
+      v.forEach((s, i) => { if (!isSleeve(g.piece[s]) && known.lon[s] < 0) turn[i] = 2 * Math.PI; });
+    }
+    const L = v.map((s, i) => known.lon[s] + turn[i]), H = v.map((s) => known.u[s]);
+    const area = (L[1] - L[0]) * (H[2] - H[0]) - (L[2] - L[0]) * (H[1] - H[0]);
+    if (Math.abs(area) < 1e-12) continue;
+    const order = area < 0 ? [0, 2, 1] : [0, 1, 2];
+    for (const i of order) { tris.push(v[i]); turns.push(turn[i]); }
+  }
+
+  const fabric: number[] = [];
+  const column = new Int32Array(g.count).fill(-1);
+  for (let s = 0; s < g.count; s++) if (g.kind[s] !== Kind.Rib) { column[s] = fabric.length; fabric.push(s); }
+  const n = 2 * fabric.length;
+  const cell = Math.sqrt(g.stitchCm * g.rowCm);
+  const radius = (g.counts.body * g.stitchCm) / (2 * Math.PI);
+
+  // The conformal rows: in each triangle's own plane, the longitude and height's
+  // Cauchy-Riemann equations, weighted by the triangle's size. `flip` says which way round the plane is laid.
+  const conformalRows = (flip: number) => {
+    const rows: Rows = { start: [], column: [], value: [], rhs: [] };
+    const p = positions;
+    for (let t = 0; t < tris.length; t += 3) {
+      const v = [tris[t], tris[t + 1], tris[t + 2]];
+      const q = v.map((s) => [p[3 * s], p[3 * s + 1], p[3 * s + 2]]);
+      const e1 = [0, 1, 2].map((k) => q[1][k] - q[0][k]), e2 = [0, 1, 2].map((k) => q[2][k] - q[0][k]);
+      const normal = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+      const twice = Math.hypot(...normal), l1 = Math.hypot(...e1);
+      if (twice < 1e-9 || l1 < 1e-9) continue;
+      const X = e1.map((x) => x / l1);
+      const Y = [normal[1] * X[2] - normal[2] * X[1], normal[2] * X[0] - normal[0] * X[2], normal[0] * X[1] - normal[1] * X[0]].map((x) => x / twice);
+      const flat = q.map((pt) => {
+        const w = [0, 1, 2].map((k) => pt[k] - q[0][k]);
+        return [w[0] * X[0] + w[1] * X[1] + w[2] * X[2], w[0] * Y[0] + w[1] * Y[1] + w[2] * Y[2]];
+      });
+      // A sliver - fabric crumpled edge-on as it hangs - counts as at least a third of a stitch's area, so it can't outweigh the rest.
+      const size = Math.sqrt(Math.max(twice, (g.stitchCm * g.rowCm) / 3));
+      const W = [0, 1, 2].map((j) => {
+        const a = flat[(j + 2) % 3], b = flat[(j + 1) % 3];
+        return [(a[0] - b[0]) / size, (flip * (a[1] - b[1])) / size];
+      });
+      // Real part: sum a lon - b u; imaginary: sum a u + b lon. The turns across the back marker go to the right-hand side.
+      let re = 0, im = 0;
+      rows.start.push(rows.column.length);
+      for (let j = 0; j < 3; j++) {
+        rows.column.push(2 * column[v[j]], 2 * column[v[j]] + 1);
+        rows.value.push(W[j][0], -W[j][1]);
+        re += W[j][0] * turns[t + j];
+      }
+      rows.rhs.push(-re);
+      rows.start.push(rows.column.length);
+      for (let j = 0; j < 3; j++) {
+        rows.column.push(2 * column[v[j]] + 1, 2 * column[v[j]]);
+        rows.value.push(W[j][0], W[j][1]);
+        im += W[j][1] * turns[t + j];
+      }
+      rows.rhs.push(-im);
+    }
+    return rows;
+  };
+  const start = new Float64Array(n);
+  fabric.forEach((s, i) => { start[2 * i] = known.lon[s]; start[2 * i + 1] = known.u[s]; });
+  // Which way round: the one under which 1, near enough conformal by its making, fits well, not mirrored.
+  let rows = conformalRows(1);
+  const mirrored = conformalRows(-1);
+  if (residual(mirrored, start) < residual(rows, start)) rows = mirrored;
+
+  // Each round towards level; a sleeve's not across its underarm cut.
+  const level = (Math.sqrt(LEVEL) * cell) / g.stitchCm;
+  for (const r of g.rounds) {
+    if (r.rib) continue;
+    const last = isSleeve(r.piece) ? r.length - 1 : r.length;
+    for (let k = 0; k < last; k++) {
+      const a = r.start + k, b = r.start + ((k + 1) % r.length);
+      rows.start.push(rows.column.length);
+      rows.column.push(2 * column[b] + 1, 2 * column[a] + 1);
+      rows.value.push(level, -level);
+      rows.rhs.push(0);
+    }
+  }
+  // Each stitch towards 1.
+  const pull = (Math.sqrt(TOWARD_KNITTING) * cell) / radius;
+  for (let i = 0; i < fabric.length; i++) {
+    for (const x of [0, 1]) {
+      rows.start.push(rows.column.length);
+      rows.column.push(2 * i + x);
+      rows.value.push(pull);
+      rows.rhs.push(pull * start[2 * i + x]);
+    }
+  }
+
+  // Conjugate gradients on the least-squares problem, each column scaled to unit length, started from 1.
+  const norm = new Float64Array(n);
+  for (let k = 0; k < rows.column.length; k++) norm[rows.column[k]] += rows.value[k] ** 2;
+  const scale = norm.map((v) => 1 / Math.sqrt(v || 1));
+  for (let k = 0; k < rows.column.length; k++) rows.value[k] *= scale[rows.column[k]];
+  const x = start.map((v, i) => v / scale[i]);
+  const m = rows.rhs.length;
+  const r = new Float64Array(m), q = new Float64Array(m), s = new Float64Array(n);
+  multiply(rows, x, r);
+  for (let i = 0; i < m; i++) r[i] = rows.rhs[i] - r[i];
+  multiplyTransposed(rows, r, s);
+  const dir = s.slice();
+  let gamma = 0;
+  for (let i = 0; i < n; i++) gamma += s[i] * s[i];
+  const gamma0 = gamma, tolerance = options.tolerance ?? 1e-12;
   let iterations = 0;
-  const toward = radial(g, positions);
-  for (let k = 0; k < SHEETS; k++) {
-    const progress = (f: number) => options.onProgress?.((k + f) / SHEETS);
-    const stitches: number[] = [];
-    for (let s = 0; s < g.count; s++) if (sheet[s] === k) stitches.push(s);
-    // The point sent to infinity: the middle of the front, halfway down the body; on a sleeve, the top of the arm halfway down it.
-    const piece = k === 0 ? Piece.Body : k === 1 ? Piece.SleeveRight : Piece.SleeveLeft;
-    const rounds = g.rounds.filter((r) => r.piece === piece);
-    const round = rounds[Math.floor(rounds.length / 2)];
-    const found = sphere(g, positions, k, round.start + Math.floor(round.length / 2), options.tolerance ?? 1e-7, progress);
-    iterations += found.iterations;
-    // Turned: see 4 above.
-    const targets = k === 0
-      ? stitches.map((s) => [toward[3 * s], toward[3 * s + 1], toward[3 * s + 2]] as const)
-      : aroundTheArm(g, positions, piece, stitches);
-    alignTo(found.points, targets);
-    stitches.forEach((s, j) => { for (let x = 0; x < 3; x++) directions[3 * s + x] = found.points[3 * j + x]; });
+  for (; iterations < 20000 && gamma > tolerance * gamma0; iterations++) {
+    multiply(rows, dir, q);
+    let qq = 0;
+    for (let i = 0; i < m; i++) qq += q[i] * q[i];
+    const alpha = gamma / qq;
+    for (let i = 0; i < n; i++) x[i] += alpha * dir[i];
+    for (let i = 0; i < m; i++) r[i] -= alpha * q[i];
+    multiplyTransposed(rows, r, s);
+    let next = 0;
+    for (let i = 0; i < n; i++) next += s[i] * s[i];
+    const beta = next / gamma;
+    gamma = next;
+    for (let i = 0; i < n; i++) dir[i] = s[i] + beta * dir[i];
+    if (iterations % 50 === 0) options.onProgress?.(0.02 + 0.96 * Math.min(1, Math.log(gamma0 / gamma) / Math.log(1 / tolerance)));
+  }
+
+  // 3 above.
+  const lon = new Float64Array(g.count), u = new Float64Array(g.count);
+  fabric.forEach((st, i) => { lon[st] = x[2 * i] * scale[2 * i]; u[st] = x[2 * i + 1] * scale[2 * i + 1]; });
+  const meanHeight = (piece: number, first: boolean) => {
+    const rs = g.rounds.filter((x) => x.piece === piece && !x.rib);
+    const rr = first ? rs[0] : rs[rs.length - 1];
+    let a = 0;
+    for (let k = 0; k < rr.length; k++) a += u[rr.start + k] / rr.length;
+    return a;
+  };
+  const equator = (meanHeight(Piece.Yoke, true) + meanHeight(Piece.Body, false)) / 2;
+  const directions = new Float32Array(g.count * 3);
+  for (const st of fabric) {
+    const lat = gd(equator - u[st]);
+    directions[3 * st] = Math.cos(lat) * Math.sin(lon[st]);
+    directions[3 * st + 1] = Math.sin(lat);
+    directions[3 * st + 2] = Math.cos(lat) * Math.cos(lon[st]);
   }
   options.onProgress?.(1);
   return { directions, iterations };
-};
-
-/** One surface laid onto the sphere, balanced: see 2 and 3 above. Its stitches' points, in order. */
-const sphere = (g: Garment, positions: Float32Array, sheet: number, middle: number, tolerance: number, onProgress: (f: number) => void) => {
-  const mesh = meshOf(g, positions, sheet);
-  const L = laplacian(mesh);
-  onProgress(0.05);
-
-  let face = -1;
-  for (let f = 0; f < mesh.triangles.length && face < 0; f += 3) if (mesh.triangles[f] === middle) face = f;
-  const [A, B, C] = [mesh.triangles[face], mesh.triangles[face + 1], mesh.triangles[face + 2]];
-  const p = mesh.positions;
-  const at = (v: number) => [p[3 * v], p[3 * v + 1], p[3 * v + 2]];
-  const sub = (a: number[], b: number[]) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-  const dot = (a: number[], b: number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-  // The triangle in its own plane: A at the origin, B along the first axis, C above it.
-  const ab = sub(at(B), at(A)), ac = sub(at(C), at(A));
-  const lab = Math.sqrt(dot(ab, ab));
-  const cu = dot(ac, ab) / lab;
-  const cv = Math.sqrt(Math.max(1e-12, dot(ac, ac) - cu * cu));
-  const flat: Record<number, [number, number]> = { [A]: [0, 0], [B]: [lab, 0], [C]: [cu, cv] };
-  // The gradient of each corner's hat function in the triangle: across the opposite side, one at the corner.
-  const re = new Float64Array(mesh.vertices), im = new Float64Array(mesh.vertices);
-  for (const [v, w1, w2] of [[A, B, C], [B, C, A], [C, A, B]]) {
-    const e = [flat[w2][0] - flat[w1][0], flat[w2][1] - flat[w1][1]];
-    const nrm = [-e[1], e[0]];
-    const s = nrm[0] * (flat[v][0] - flat[w1][0]) + nrm[1] * (flat[v][1] - flat[w1][1]);
-    // (d/du - i d/dv) of the hat function at the point.
-    re[v] = nrm[0] / s;
-    im[v] = -nrm[1] / s;
-  }
-  const u = solve(L, re, tolerance, () => onProgress(0.3));
-  onProgress(0.5);
-  const v = solve(L, im, tolerance, () => onProgress(0.8));
-  onProgress(0.9);
-
-  // Onto the sphere, the point at infinity at the north pole.
-  const sheets = sheetsOf(g);
-  const fabric: number[] = [];
-  for (let s = 0; s < g.count; s++) if (sheets[s] === sheet) fabric.push(s);
-  // Centred on the plane first, so the stereographic wrap is near balanced to begin with.
-  let mu = 0, mv = 0, total = 0;
-  for (const s of fabric) { mu += L.area[s] * u.x[s]; mv += L.area[s] * v.x[s]; total += L.area[s]; }
-  mu /= total; mv /= total;
-  let spread = 0;
-  for (const s of fabric) spread += L.area[s] * ((u.x[s] - mu) ** 2 + (v.x[s] - mv) ** 2);
-  const scale = 1 / Math.sqrt(spread / total || 1);
-  let points = fabric.map((s) => {
-    const x = (u.x[s] - mu) * scale, y = (v.x[s] - mv) * scale;
-    const r2 = x * x + y * y;
-    return [(2 * x) / (r2 + 1), (2 * y) / (r2 + 1), (r2 - 1) / (r2 + 1)];
-  });
-
-  // Balanced: see 3 above.
-  for (let it = 0; it < 200; it++) {
-    const c = [0, 0, 0];
-    fabric.forEach((s, k) => { for (let x = 0; x < 3; x++) c[x] += (L.area[s] * points[k][x]) / total; });
-    const off = Math.hypot(c[0], c[1], c[2]);
-    if (off < 1e-6) break;
-    // Not all the way at once: a centre near the sphere is a long way out, and the step there overshoots.
-    const a = off > 0.5 ? c.map((x) => (x * 0.5) / off) : c;
-    points = points.map((x) => translate(x, a));
-  }
-  const out = new Float64Array(fabric.length * 3);
-  points.forEach((q, k) => { out[3 * k] = q[0]; out[3 * k + 1] = q[1]; out[3 * k + 2] = q[2]; });
-  return { points: out, iterations: u.iterations + v.iterations };
-};
-
-/**
- * Where a sleeve's sky is turned to: as if seen from inside the arm. Round
- * the arm, each side looks out the way it faces, the top of the arm up and
- * its front forward; along it, the sky runs from the shoulder's pole to the
- * wrist's as a tube's conformal map runs, as a Mercator chart's latitude
- * does, half of it within a third of the sleeve's width either side of the
- * middle.
- */
-const aroundTheArm = (g: Garment, positions: Float32Array, piece: number, stitches: number[]) => {
-  const rounds = g.rounds.filter((r) => r.piece === piece);
-  const first = g.rounds.indexOf(rounds[0]);
-  const centres = rounds.map((r) => {
-    const c = [0, 0, 0];
-    for (let k = 0; k < r.length; k++) for (let x = 0; x < 3; x++) c[x] += positions[3 * (r.start + k) + x] / r.length;
-    return c;
-  });
-  const girth = rounds.map((r) => {
-    let l = 0;
-    for (let k = 0; k < r.length; k++) {
-      const a = r.start + k, b = r.start + ((k + 1) % r.length);
-      l += Math.hypot(positions[3 * b] - positions[3 * a], positions[3 * b + 1] - positions[3 * a + 1], positions[3 * b + 2] - positions[3 * a + 2]);
-    }
-    return l;
-  });
-  // How far along the sleeve each round is, in its own girths: the length a conformal map measures.
-  const along = [0];
-  for (let r = 1; r < rounds.length; r++) {
-    const step = Math.hypot(...[0, 1, 2].map((x) => centres[r][x] - centres[r - 1][x]));
-    along.push(along[r - 1] + (2 * Math.PI * step) / ((girth[r] + girth[r - 1]) / 2));
-  }
-  const middle = along[along.length - 1] / 2;
-  const axis = [0, 1, 2].map((x) => centres[centres.length - 1][x] - centres[0][x]);
-  const la = Math.hypot(...axis) || 1;
-  for (let x = 0; x < 3; x++) axis[x] /= la;
-  return stitches.map((s) => {
-    const r = g.round[s] - first;
-    const out = [0, 1, 2].map((x) => positions[3 * s + x] - centres[r][x]);
-    const o = out[0] * axis[0] + out[1] * axis[1] + out[2] * axis[2];
-    for (let x = 0; x < 3; x++) out[x] -= o * axis[x];
-    const lo = Math.hypot(...out) || 1;
-    const sin = Math.tanh(along[r] - middle), cos = Math.sqrt(1 - sin * sin);
-    return [0, 1, 2].map((x) => (cos * out[x]) / lo + sin * axis[x]) as unknown as readonly [number, number, number];
-  });
 };

@@ -78,7 +78,7 @@ export const outermost = (garment: Garment, positions: Float32Array, directions:
 /**
  * The surfaces a projection may lay a whole sky on, each a sphere's worth:
  * the yoke and body together, and each sleeve by itself. The conformal
- * projection does, so a star can be on the jumper three times; the others
+ * projection lays each its own sky, so a star can be on the jumper more than once; the others
  * lay one sky over the whole jumper. By stitch, which one it is on, or -1
  * for a rib.
  */

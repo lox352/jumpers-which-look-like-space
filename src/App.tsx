@@ -29,7 +29,7 @@ const YOKES: { id: Construction; name: string; note: string }[] = [
 const PROJECTIONS = [
   { id: "radial" as const, name: "From the chest", note: "Each stitch shows the sky in its direction from the middle of the chest, as if the wearer stood in it. The side of the body under each arm takes the Milky Way but leaves its stars to the sleeve." },
   { id: "even" as const, name: "Evenly spread", note: "The jumper blown up to a sphere: every patch of sky lands somewhere, and equal areas of knitting hold equal areas of sky." },
-  { id: "conformal" as const, name: "Conformal", note: "The knitting laid onto the sphere keeping every angle, so a constellation keeps its shape wherever it falls, only larger or smaller. The yoke and body hold the whole sky, and each sleeve holds it again, as if seen from inside the arm: the shoulder looks up, the wrist down, and the outside of the arm out to the side. A star can be on the jumper three times. Size is what gives: most of a sleeve's sky is in its middle, and the shoulder and wrist ends hold little." },
+  { id: "conformal" as const, name: "Conformal", note: "The knitting laid onto the sky keeping its shapes as it hangs, so a constellation looks as it does in the sky, only larger or smaller. Each round is close to a line of latitude, as on a hat. Each sleeve shows the sky beside it, carried on from the side of the body at the same scale, so a star near the side can be on the jumper twice. The sleeves' sky is cut down the underarm, where their rounds start." },
 ];
 
 /** Drags not yet applied to the sky. */
