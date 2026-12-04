@@ -18,7 +18,7 @@ import { SkyGlobe } from "./ui/SkyGlobe";
 import { SkyFromPlace } from "./ui/SkyFromPlace";
 import { DragMode, Stage } from "./ui/Stage";
 import { frames } from "./ui/knitting";
-import type { EvenReply, EvenRequest } from "./sky/even.worker";
+import type { SpreadKind, SpreadReply, SpreadRequest } from "./sky/spread.worker";
 
 const YOKES: { id: Construction; name: string; note: string }[] = [
   { id: "round", name: "Round", note: "Increases spread round the whole yoke in a few rounds: the sky runs on unbroken over the shoulders." },
@@ -29,6 +29,7 @@ const YOKES: { id: Construction; name: string; note: string }[] = [
 const PROJECTIONS = [
   { id: "radial" as const, name: "From the chest", note: "Each stitch shows the sky in its direction from the middle of the chest, as if the wearer stood in it. The side of the body under each arm takes the Milky Way but leaves its stars to the sleeve." },
   { id: "even" as const, name: "Evenly spread", note: "The jumper blown up to a sphere: every patch of sky lands somewhere, and equal areas of knitting hold equal areas of sky." },
+  { id: "conformal" as const, name: "Conformal", note: "The jumper laid onto the sphere keeping every angle, so a constellation keeps its shape wherever it falls, only larger or smaller. Size is what gives: the sleeves, long and narrow, hold only a sliver of sky each, magnified, and the yoke and body share the rest." },
 ];
 
 /** Drags not yet applied to the sky. */
@@ -91,38 +92,40 @@ export function App() {
 
   // Which way each stitch looks.
   const radialDirections = useMemo(() => (garment && positions ? radial(garment, positions) : undefined), [garment, positions]);
-  const [evenDirections, setEvenDirections] = useState<{ for: Float32Array; directions: Float32Array }>();
-  const [evenProgress, setEvenProgress] = useState<number>();
+  // The even and conformal projections are worked out away from the page: see spread.worker.
+  const spreadKind: SpreadKind | undefined = design.projection === "even" || design.projection === "conformal" ? design.projection : undefined;
+  const [spread, setSpread] = useState<{ for: Float32Array; kind: SpreadKind; directions: Float32Array }>();
+  const [spreadProgress, setSpreadProgress] = useState<number>();
   const worker = useRef<Worker>();
   const requestId = useRef(0);
   useEffect(() => {
-    if (design.projection !== "even" || !garment || !positions) return;
-    if (evenDirections?.for === positions) return;
-    worker.current ??= new Worker(new URL("./sky/even.worker.ts", import.meta.url), { type: "module" });
+    if (!spreadKind || !garment || !positions) return;
+    if (spread?.for === positions && spread.kind === spreadKind) return;
+    worker.current ??= new Worker(new URL("./sky/spread.worker.ts", import.meta.url), { type: "module" });
     const id = ++requestId.current;
-    setEvenProgress(0);
+    setSpreadProgress(0);
     const w = worker.current;
-    const listen = (e: MessageEvent<EvenReply>) => {
+    const listen = (e: MessageEvent<SpreadReply>) => {
       if (e.data.id !== requestId.current) return;
-      if ("progress" in e.data) setEvenProgress(e.data.progress);
+      if ("progress" in e.data) setSpreadProgress(e.data.progress);
       else {
-        setEvenDirections({ for: positions, directions: e.data.directions });
-        setEvenProgress(undefined);
+        setSpread({ for: positions, kind: spreadKind, directions: e.data.directions });
+        setSpreadProgress(undefined);
       }
     };
     w.addEventListener("message", listen);
-    const request: EvenRequest = { id, construction: design.construction, size: design.size, gauge: design.gauge, wrist: entry?.wrist, positions: positions.slice() };
+    const request: SpreadRequest = { id, kind: spreadKind, construction: design.construction, size: design.size, gauge: design.gauge, wrist: entry?.wrist, positions: positions.slice() };
     w.postMessage(request, [request.positions.buffer]);
     return () => w.removeEventListener("message", listen);
-  }, [design.projection, garment, positions, design.construction, design.size, design.gauge, entry, evenDirections]);
+  }, [spreadKind, garment, positions, design.construction, design.size, design.gauge, entry, spread]);
   useEffect(() => () => worker.current?.terminate(), []);
 
   const projection = useMemo(() => {
     if (!garment || !positions || !radialDirections) return undefined;
-    if (design.projection === "even" && evenDirections?.for === positions) return prepare(evenDirections.directions);
+    if (spreadKind && spread?.for === positions && spread.kind === spreadKind) return prepare(spread.directions);
     return prepare(radialDirections, outermost(garment, positions, radialDirections));
-  }, [garment, positions, radialDirections, design.projection, evenDirections]);
-  const evenPending = design.projection === "even" && evenProgress !== undefined;
+  }, [garment, positions, radialDirections, spreadKind, spread]);
+  const spreadPending = !!spreadKind && spreadProgress !== undefined;
 
   const sky = useMemo(
     () =>
@@ -281,8 +284,10 @@ export function App() {
                   : "Drag to look round the jumper. Scroll or pinch to come closer."}
                 {!isSettled && " Drawn, not settled on a body: no shape has been settled for this one yet."}
               </p>
-              {evenPending && (
-                <p className="overlay bottom-right working">Spreading the sky evenly… {Math.round((evenProgress ?? 0) * 100)}%</p>
+              {spreadPending && (
+                <p className="overlay bottom-right working">
+                  {spreadKind === "conformal" ? "Laying the sky on conformally…" : "Spreading the sky evenly…"} {Math.round((spreadProgress ?? 0) * 100)}%
+                </p>
               )}
             </>
           )}

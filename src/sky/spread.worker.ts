@@ -1,0 +1,47 @@
+import { knit, Construction } from "../garment/garment";
+import { Gauge, sizeById } from "../garment/sizes";
+import { conformal } from "./conformal";
+import { even } from "./projection";
+
+/*
+ * The projections that are worked out, not read off - the even one and the
+ * conformal one - take a second or more: worked out away from the page, so
+ * the page keeps moving while they are.
+ */
+
+export type SpreadKind = "even" | "conformal";
+
+export interface SpreadRequest {
+  id: number;
+  kind: SpreadKind;
+  construction: Construction;
+  size: string;
+  gauge: Gauge;
+  wrist?: [number, number];
+  positions: Float32Array;
+}
+
+export type SpreadReply = { id: number; progress: number } | { id: number; directions: Float32Array };
+
+/** The tension the conformal map is worked out at, and carried back from: see conformal's `coarse`. */
+const COARSE: Gauge = { stitches: 16, rows: 16 };
+
+// The page's types know a window, not a worker: only the two things a worker does here.
+const scope = self as unknown as {
+  onmessage: (e: MessageEvent<SpreadRequest>) => void;
+  postMessage: (message: SpreadReply, transfer?: Transferable[]) => void;
+};
+
+scope.onmessage = (e: MessageEvent<SpreadRequest>) => {
+  const { id, kind, construction, size, gauge, wrist, positions } = e.data;
+  const garment = knit(construction, sizeById(size), gauge, { wrist });
+  const onProgress = (progress: number) => scope.postMessage({ id, progress });
+  const directions = kind === "conformal"
+    ? conformal(garment, {
+      positions,
+      onProgress,
+      coarse: gauge.stitches > COARSE.stitches + 4 ? knit(construction, sizeById(size), COARSE, { wrist }) : undefined,
+    }).directions
+    : even(garment, { positions, onProgress });
+  scope.postMessage({ id, directions }, [directions.buffer]);
+};

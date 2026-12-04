@@ -110,7 +110,7 @@ export const fromAddress = (text: string): Partial<Design> => {
   const [stitches, rows] = (p.get("gauge") ?? "").split("x").map(Number);
   if (gaugeAllowed({ stitches, rows })) out.gauge = { stitches, rows };
   const cast = p.get("cast");
-  if (cast === "radial" || cast === "even") out.projection = cast;
+  if (cast === "radial" || cast === "even" || cast === "conformal") out.projection = cast;
   const sky = decode(p.get("sky"));
   if (sky) out.rotation = sky;
   if (p.get("mirror") === "0") out.mirrored = false;

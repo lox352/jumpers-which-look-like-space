@@ -28,7 +28,8 @@ import { DirectionIndex, indexDirections } from "./chart";
  *   smoothly along with the points of the net round it.
  */
 
-export type ProjectionKind = "radial" | "even";
+/** And a third, the conformal one: see conformal.ts. */
+export type ProjectionKind = "radial" | "even" | "conformal";
 
 export const radial = (garment: Garment, positions: Float32Array = garment.position): Float32Array => {
   const out = new Float32Array(garment.count * 3);
@@ -361,7 +362,7 @@ const inverseTranspose = (m: M3): M3 => {
  * sum(target x point), by Newton's iteration for the polar decomposition. A spread that came out
  * mirrored is mirrored back first, or every sky on it would read backwards.
  */
-function alignTo(x: Float64Array, targets: (readonly [number, number, number])[]) {
+export function alignTo(x: Float64Array, targets: (readonly [number, number, number])[]) {
   const n = targets.length;
   const covariance = (): M3 => {
     const h = new Array(9).fill(0);

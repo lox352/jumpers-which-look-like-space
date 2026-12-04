@@ -38,12 +38,24 @@ To be served at <https://jumpers.whichlooklike.space>.
 - **Which constellation:** tap or click a stitch, on the jumper or the
   chart, to see which constellation it looks out at and where in the sky,
   by the IAU boundaries.
-- **Two ways to cast the sky onto the knitting:**
+- **Three ways to cast the sky onto the knitting:**
   - *From the chest:* each stitch shows the sky in its direction from the
     middle of the chest. Where the side of the body lies under a sleeve,
     both take the Milky Way, but only the sleeve takes the stars.
   - *Evenly spread:* the knitting is blown up to a sphere, so that equal
     areas of knitting hold equal areas of sky. This runs in a worker.
+  - *Conformal:* the knitting is laid onto the sphere keeping every angle,
+    so a constellation keeps its shape wherever it falls, only larger or
+    smaller (`src/sky/conformal.ts`). The stitches are meshed round by
+    round, and the neck, hem, cuffs and underarm gaps are capped to make a
+    closed surface. The cotangent Laplacian is then solved with one point
+    of the chest sent to infinity (Angenent and Haker's method), and the
+    plane is wrapped onto the sphere by inverse stereographic projection.
+    A Möbius transformation balances the fabric's area about the sphere's
+    centre. The solve runs at a coarse 16 by 16 tension and is carried
+    back to yours, about a second in a worker. The price is size: a long,
+    narrow sleeve holds a sliver of sky (about 1% each), magnified, and
+    the yoke and body share the rest.
 - **Milky Way:** a solid band at one of five outlines, or a halftone of all
   five brightnesses.
 - **Stars:** every star brighter than a magnitude you choose becomes a bead.
