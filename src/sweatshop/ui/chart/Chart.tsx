@@ -393,6 +393,8 @@ const Chart: React.FC<ChartProps> = ({
       ink: token("--ink", defaultColours.ink),
       faint: token("--ink-faint", defaultColours.faint),
       font: token("--body", defaultColours.font),
+      // The marks the chart makes, where the page round it sets a colour for them: the jumpers site's accent.
+      marker: token("--chart-mark", defaultColours.marker),
     }),
     // A new object each time a face arrives: see facesIn.
     // eslint-disable-next-line react-hooks/exhaustive-deps

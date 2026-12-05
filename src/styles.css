@@ -24,6 +24,8 @@
   --text-xl: 1.45rem;
   --radius-small: 2px;
   --radius-sheet: 12px;
+  /* The chart's own marks - the markers, the next stitch, a stitch picked - in the accent, edged in white so they show on the Night and the paper alike. */
+  --chart-mark: #3242ff;
   --display: "Instrument Sans Variable", "Instrument Sans", system-ui, sans-serif;
   --text-display: 2.1rem;
   font-family: "Instrument Sans Variable", "Instrument Sans", system-ui, sans-serif;
@@ -309,6 +311,8 @@ button { cursor: pointer; }
 .stitch-key li.stitch-key-current { box-shadow: inset 3px 0 0 var(--accent); }
 .stitch-key-here { color: var(--accent); }
 .stitch-how-to summary { color: var(--accent); }
+.chart-next { outline: 0; box-shadow: 0 0 0 1px #fff, 0 0 0 3px var(--chart-mark), 0 0 0 4px #fff; }
+.chart-picked { border: 2px dashed var(--chart-mark); box-shadow: 0 0 0 1px #fff, inset 0 0 0 1px #fff; }
 
 /* The pattern */
 .viewport.view-pattern { overflow-y: auto; background: var(--paper); }
