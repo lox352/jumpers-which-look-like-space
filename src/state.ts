@@ -171,8 +171,6 @@ export const fromAddress = (text: string): Partial<Design> => {
   return out;
 };
 
-const STORE = "jumpers.design";
-
 /** A design from its address. */
 /**
  * The design an address says. One that says nothing of the back of the neck
@@ -181,23 +179,8 @@ const STORE = "jumpers.design";
  */
 export const designAt = (address: string, neck: BackNeck = "raised"): Design => ({ ...defaultDesign, backNeck: neck, ...fromAddress(address) });
 
-/** The design last worked on in this browser, or the default. */
-export const storedDesign = (): Design => {
-  try {
-    const saved = window.localStorage.getItem(STORE);
-    if (saved) return { ...defaultDesign, ...fromAddress(saved) };
-  } catch {
-    // Private windows may refuse storage; the default will do.
-  }
-  return defaultDesign;
-};
-
-export const keep = (d: Design) => {
-  const address = toAddress(d);
-  window.history.replaceState(null, "", `#${address}`);
-  try {
-    window.localStorage.setItem(STORE, address);
-  } catch {
-    // As above.
-  }
-};
+/**
+ * A design is kept in the address alone, so a link carries it and a page
+ * opened without one starts from the defaults, as a first visit does.
+ */
+export const keep = (d: Design) => window.history.replaceState(null, "", `#${toAddress(d)}`);

@@ -10,7 +10,6 @@ import { constellationAt } from "./sky/constellation";
 import { PIECE_NAMES, roundNumber } from "./pattern/instructions";
 import { Design, keep, toAddress } from "./state";
 import { Chart } from "./ui/Chart";
-import { Pattern } from "./ui/Pattern";
 import { Stretch, embroider, threadMetres } from "./sky/embroidery";
 import { asHex, raDec, testColours } from "./sky/testSphere";
 import { SkyGlobe } from "./ui/SkyGlobe";
@@ -35,6 +34,8 @@ interface Props {
   onHome: () => void;
   /** A jumper started from this design: go to it. */
   onStarted: (id: string) => void;
+  /** Start the design again from the defaults. */
+  onReset: () => void;
 }
 
 /*
@@ -42,7 +43,7 @@ interface Props {
  * started. Starting it writes its knitting down as a jumper of its own (see
  * jumpers/projects.ts), and from then on it is knitted from there.
  */
-export function Designer({ initial, projects, onHome, onStarted }: Props) {
+export function Designer({ initial, projects, onHome, onStarted, onReset }: Props) {
   const [design, setDesign] = useState<Design>(initial);
   const update = useCallback((patch: Partial<Design>) => setDesign((d) => ({ ...d, ...patch })), []);
   const setRotation = useCallback((rotation: Matrix) => update({ rotation }), [update]);
@@ -52,7 +53,7 @@ export function Designer({ initial, projects, onHome, onStarted }: Props) {
     return () => window.clearTimeout(t);
   }, [design]);
 
-  const [view, setView] = useState<"body" | "chart" | "pattern">("body");
+  const [view, setView] = useState<"body" | "chart">("body");
   const [drag, setDrag] = useState<DragMode>("sky");
   const [facing, setFacing] = useState<Facing>();
   const [showBody, setShowBody] = useState(true);
@@ -233,13 +234,12 @@ export function Designer({ initial, projects, onHome, onStarted }: Props) {
         <div className="segmented" role="group" aria-label="View">
           <button aria-pressed={view === "body"} onClick={() => setView("body")}>On the body</button>
           <button aria-pressed={view === "chart"} onClick={() => setView("chart")}>Chart</button>
-          <button aria-pressed={view === "pattern"} onClick={() => setView("pattern")}>Pattern</button>
         </div>
         <button className="share" onClick={share}>{copied ? "Link copied" : "Copy link"}</button>
       </header>
 
       <main className="workspace">
-        <section className={`viewport view-${view}`} aria-label={view === "body" ? "The jumper on a body" : view === "chart" ? "The chart" : "The pattern"}>
+        <section className={`viewport view-${view}`} aria-label={view === "body" ? "The jumper on a body" : "The chart"}>
           {view === "body" && garment && positions && stitchFrames && sky && (
             <>
               <Stage
@@ -317,20 +317,6 @@ export function Designer({ initial, projects, onHome, onStarted }: Props) {
               onStart={() => setStarting(true)}
             />
           )}
-          {view === "pattern" && garment && sky && floatReport && yarnMetres && (
-            <Pattern
-              garment={garment}
-              beads={sky.beads}
-              yarnMetres={yarnMetres}
-              floats={floatReport}
-              embroidery={embroidery}
-              rotation={design.rotation}
-              night={design.night}
-              milky={design.milky}
-              thread={design.thread}
-              onChart={() => setView("chart")}
-            />
-          )}
           {!garment && <p className="loading">Casting on…</p>}
         </section>
 
@@ -396,7 +382,7 @@ export function Designer({ initial, projects, onHome, onStarted }: Props) {
             <label className="check">
               <input type="checkbox" checked={design.testSphere} onChange={(e) => update({ testSphere: e.target.checked })} />
               Test sphere
-              <span className="check-note">To see how the sky is laid on the jumper: a marked, coloured sphere in its place. For looking only; the pattern keeps the sky.</span>
+              <span className="check-note">To see how the sky is laid on the jumper: a marked, coloured sphere in its place. For looking only; the chart keeps the sky.</span>
             </label>
             <h3>Cast from</h3>
             <div className="segmented wide" role="group" aria-label="Projection">
@@ -513,9 +499,9 @@ export function Designer({ initial, projects, onHome, onStarted }: Props) {
           <section className="block">
             <h2><span className="step">6</span>Knitting it</h2>
             <p className="note first">
-              The <button className="link" onClick={() => setView("chart")}>chart</button> has every stitch, and
-              the <button className="link" onClick={() => setView("pattern")}>pattern</button> has the rest, ready to print. Start knitting it,
-              and it is kept as a jumper of its own: its stitches written down as they are, to follow round a stitch at a time.
+              The <button className="link" onClick={() => setView("chart")}>chart</button> has every stitch. Start knitting it,
+              and it is kept as a jumper of its own: its stitches written down as they are, to follow round a stitch at a time,
+              with what to buy and how to finish it.
             </p>
             <button className="button wide" onClick={() => setStarting(true)}>Start knitting this jumper</button>
             {floatReport && garment && (
@@ -528,6 +514,9 @@ export function Designer({ initial, projects, onHome, onStarted }: Props) {
               </dl>
             )}
           </section>
+
+          <button className="button ghost wide" onClick={onReset}>Reset to defaults</button>
+          <p className="note">Every choice above back as it first was. Your jumpers are kept.</p>
 
           {projects.length > 0 && (
             <p className="note">

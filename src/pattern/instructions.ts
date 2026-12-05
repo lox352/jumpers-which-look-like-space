@@ -1,12 +1,11 @@
-import { Garment, Marker, Piece, Stitch, shortRowsFor } from "../garment/garment";
+import { Garment, Marker, Piece, Stitch } from "../garment/garment";
 import { Gauge } from "../garment/sizes";
 import { BEAD_SIZES, BEAD_TONES, Bead } from "../sky/chart";
 
 /*
- * The pattern in words: what to do each round, and, stitch by stitch, what
- * to do next. The chart holds the colours; these hold the shaping, the
- * steps that are not stitches - joining, putting a sleeve on hold, picking
- * up - and where each bead goes.
+ * The knitting in words, stitch by stitch: what to do next. The chart holds
+ * the colours; these hold the steps that are not stitches - joining,
+ * putting a sleeve on hold, picking up - and where each bead goes.
  */
 
 export const PIECE_NAMES: Record<number, string> = {
@@ -18,17 +17,6 @@ export const PIECE_NAMES: Record<number, string> = {
   [Piece.CuffRight]: "Right cuff",
   [Piece.SleeveLeft]: "Left sleeve",
   [Piece.CuffLeft]: "Left cuff",
-};
-
-export const STITCH_WORDS: Record<number, { short: string; long: string }> = {
-  [Stitch.Knit]: { short: "k", long: "Knit" },
-  [Stitch.Purl]: { short: "p", long: "Purl" },
-  [Stitch.M1L]: { short: "M1L", long: "Make one, leaning left: lift the strand between the needles from the front, and knit it through the back" },
-  [Stitch.M1R]: { short: "M1R", long: "Make one, leaning right: lift the strand between the needles from the back, and knit it through the front" },
-  [Stitch.K2tog]: { short: "k2tog", long: "Knit two together" },
-  [Stitch.SSK]: { short: "ssk", long: "Slip, slip, knit: slip two knitwise one at a time, and knit them together through the back" },
-  [Stitch.CastOn]: { short: "cast on", long: "Cast on, with a backward loop or a cable cast-on" },
-  [Stitch.PickUp]: { short: "pick up and knit", long: "Pick up and knit a stitch out of the underarm's cast-on edge" },
 };
 
 /**
@@ -89,168 +77,6 @@ export const markerBefore = (g: Garment, s: number): { marker: Marker; first: bo
     markersOf.set(g, at);
   }
   return at.get(s);
-};
-
-/** A run of one thing worked a number of times. */
-interface Token { word: string; count: number }
-
-const say = ({ word, count }: Token) => {
-  if (word === "k" || word === "p") return `${word}${count}`;
-  if (word === "cast on" || word === "pick up and knit") return `${word} ${count}`;
-  if (word.startsWith("slip") || word === "pm" || word === "sm") return word;
-  return count > 1 ? `${word} ${count} times` : word;
-};
-
-/**
- * Runs of the same stitch, and runs of the same few runs, said shortly:
- * "[k7, M1L] 6 times, k3". Longer than a line or two, a round is left to
- * the chart.
- */
-const compress = (tokens: Token[]): string[] => {
-  const same = (a: Token[], b: Token[]) => a.every((t, k) => t.word === b[k]?.word && t.count === b[k].count);
-  const out: string[] = [];
-  let k = 0;
-  while (k < tokens.length) {
-    let best = { unit: 1, times: 1 };
-    for (let unit = 1; unit <= 4; unit++) {
-      let times = 1;
-      while (k + (times + 1) * unit <= tokens.length && same(tokens.slice(k, k + unit), tokens.slice(k + times * unit, k + (times + 1) * unit))) times++;
-      if (times > 1 && unit * times > best.unit * best.times) best = { unit, times };
-    }
-    if (best.times > 1) {
-      out.push(`[${tokens.slice(k, k + best.unit).map(say).join(", ")}] ${best.times} times`);
-      k += best.unit * best.times;
-    } else {
-      out.push(say(tokens[k]));
-      k++;
-    }
-  }
-  return out;
-};
-
-const tokensOf = (g: Garment, round: number): Token[] => {
-  const r = g.rounds[round];
-  const held = heldBefore(g, round);
-  const tokens: Token[] = [];
-  for (let i = 0; i < r.length; i++) {
-    const s = r.start + i;
-    const h = held.get(s);
-    // The round meets the right sleeve first.
-    if (h) tokens.push({ word: `slip ${h} to waste yarn for the ${tokens.some((t) => t.word.startsWith("slip")) ? "left" : "right"} sleeve`, count: 1 });
-    // A raglan's markers: placed in its first round, slipped after.
-    const marker = markerBefore(g, s);
-    if (marker) tokens.push({ word: marker.first ? "pm" : "sm", count: 1 });
-    const word = STITCH_WORDS[g.stitch[s]].short;
-    const last = tokens[tokens.length - 1];
-    if (last && last.word === word) last.count++;
-    else tokens.push({ word, count: 1 });
-  }
-  return tokens;
-};
-
-export interface RoundWords {
-  /** Indices into garment.rounds, first and last, worked alike. */
-  from: number;
-  to: number;
-  /** What to call it, where it is not a numbered round: a short row. */
-  label?: string;
-  text: string;
-  /** Stitches on the needle after it. */
-  stitches: number;
-}
-
-const isPlain = (g: Garment, round: number) => {
-  const r = g.rounds[round];
-  for (let i = 0; i < r.length; i++) if (g.stitch[r.start + i] !== Stitch.Knit) return false;
-  return true;
-};
-const isRib = (g: Garment, round: number) => g.rounds[round].rib;
-
-/** A piece's rounds in words, plain rounds and rib rounds gathered into runs. */
-export const pieceWords = (g: Garment, piece: number): RoundWords[] => {
-  const out: RoundWords[] = [];
-  const indices = g.rounds.flatMap((r, k) => (r.piece === piece ? [k] : []));
-  const shortRows = shortRowWords(g);
-  for (const k of indices) {
-    const r = g.rounds[k];
-    const short = shortRows.get(k);
-    if (short) {
-      out.push({ from: k, to: k, ...short, stitches: g.counts.neck });
-      continue;
-    }
-    const plain = isPlain(g, k), rib = isRib(g, k);
-    const last = out[out.length - 1];
-    if (last && (plain || rib) && g.rounds[last.to].length === r.length && ((plain && isPlain(g, last.to)) || (rib && isRib(g, last.to)))) {
-      last.to = k;
-      continue;
-    }
-    let text: string;
-    if (plain) text = "Knit, in the colours of the chart";
-    else if (rib) text = "[k1, p1] to the end";
-    else {
-      const tokens = tokensOf(g, k);
-      const parts = compress(tokens);
-      // A raglan's round is always spelled out, its markers and all: four lines, each with its increases.
-      const marked = tokens.some((t) => t.word === "pm" || t.word === "sm");
-      text = parts.length <= (marked ? 32 : 14) ? parts.join(", ") : summary(g, k);
-    }
-    out.push({ from: k, to: k, text, stitches: r.length });
-  }
-  return out;
-};
-
-/**
- * The back of the neck's German short rows, in words: each turn leaves a
- * double stitch (DS), worked as one stitch when a later row comes to it. In
- * Night alone.
- */
-const shortRowWords = (g: Garment): Map<number, { label: string; text: string }> => {
-  const out = new Map<number, { label: string; text: string }>();
-  const rows = g.rounds.flatMap((r, k) => (r.open ? [k] : []));
-  if (!rows.length) return out;
-  const reaches = shortRowsFor(g.counts.neck);
-  rows.forEach((k, n) => {
-    const pair = Math.floor(n / 2), right = g.rounds[k].side === "right";
-    if (n === rows.length - 1) {
-      out.set(k, { label: "Then", text: "DS, knit to the marker. In the first round of the yoke, knit each of the two double stitches left as one stitch as you come to it" });
-      return;
-    }
-    const label = `Short row ${n + 1} (${right ? "right" : "wrong"} side)`;
-    const more = pair === 0 ? reaches[0] : reaches[pair] - reaches[pair - 1];
-    const [work, sideName] = right ? ["knit", "k"] : ["purl", "p"];
-    const text = n === 0
-      ? `${sideName}${reaches[0]}, turn`
-      : n === 1
-        ? `DS, purl to the marker, slip it, p${reaches[0]}, turn`
-        : `DS, ${work} to the marker, slip it, ${work} to the double stitch, ${work} it as one, ${sideName}${more}, turn`;
-    out.set(k, { label, text });
-  });
-  return out;
-};
-
-/** A round too varied to spell out: what it does, and where to look. */
-const summary = (g: Garment, round: number) => {
-  const r = g.rounds[round];
-  // The knits between one make-one and the next, round the round: the stretch at its end runs on into its start.
-  const at: number[] = [];
-  for (let i = 0; i < r.length; i++) {
-    const code = g.stitch[r.start + i];
-    if (code === Stitch.M1L || code === Stitch.M1R) at.push(i);
-  }
-  const made = at.length;
-  const gaps = at.map((i, k) => (k + 1 < made ? at[k + 1] - i - 1 : r.length - i - 1 + at[0]));
-  if (g.construction === "fitted") {
-    return `Increase ${made} stitches where the body wants them, the same either side: M1L on the way round to the middle of the front, M1R on the way back, where the chart shows them`;
-  }
-  const least = Math.min(...gaps), most = Math.max(...gaps);
-  const every = least === most ? `${least}` : `${least} or ${most}`;
-  return `Increase ${made} stitches evenly: knit ${every}, M1L, and so on round, where the chart shows them`;
-};
-
-export const describeRounds = (g: Garment, words: RoundWords) => {
-  if (words.label) return words.label;
-  const a = roundNumber(g, words.from), b = roundNumber(g, words.to);
-  return a === b ? `Round ${a}` : `Rounds ${a}–${b}`;
 };
 
 // ---- stitch by stitch

@@ -40,8 +40,8 @@ To be served at <https://jumpers.whichlooklike.space>.
   as the one it is worked into, coming back to its even share over a twelfth
   of its piece, so its column runs straight down at any tension and a fitted
   yoke's gathered increases don't open slits. Nothing
-  has to be settled again, so no server is needed. The pattern names a wool
-  and needles to start from for that tension.
+  has to be settled again, so no server is needed. A wool and needles are
+  named to start from for that tension.
 - **Sky:** drag on the jumper to turn the sky any way, or two fingers on a
   touch screen (their twist and their moving together), as does dragging
   the front and back globes. Shift-drag looks round instead, and the right or middle
@@ -61,7 +61,7 @@ To be served at <https://jumpers.whichlooklike.space>.
   in its place: hue for right ascension, lightness for declination (white
   north pole, black south), a dark grid every 2h and 30°, the equator and
   0h in white and 6h dashed. It turns as the sky does, on the jumper, the
-  globes and the chart. The pattern keeps the sky.
+  globes and the chart. The chart keeps the sky.
 - **Which constellation:** tap or click a stitch, on the jumper or the
   chart, to see which constellation it looks out at and where in the sky,
   by the IAU boundaries.
@@ -178,16 +178,17 @@ To be served at <https://jumpers.whichlooklike.space>.
   yoke and size's fingerprint, so a change to how stitches are made can't
   slip by.
 - **Opening:** with nothing after the # in the address, the site opens
-  on the knitting if one jumper is on the needles, on Your jumpers if
-  there are others, and in the designer if there are none.
+  on the designer as a first visit sees it, with Your jumpers a button
+  away. Only jumpers are kept in the browser; a design is kept in its
+  address, and Reset to defaults starts it again.
 - **Keeping them safe:** jumpers are kept in the browser, which is asked
   to keep the site's storage. Each jumper's link holds all of it, chart
   and progress, and opening it anywhere offers to keep it there. On an
   iPhone or iPad in Safari, the site suggests adding it to the Home
   Screen (it has a manifest and icons), where Safari doesn't clear it.
   Knitting followed before jumpers were kept as jumpers is taken in once,
-  as a jumper of its own, if the design last worked on is the one it was
-  for.
+  as a jumper of its own, if the design this browser last kept is the one
+  it was for: the site opens on that design once, to take it in.
 - **Knitting along:** Sweat Shop's chart page and knitting panel. A
   jumper opens on its knitting, or tap any stitch and knit up to it. On a
   phone, knitting takes the whole screen: the chart above, the panel
@@ -202,10 +203,6 @@ To be served at <https://jumpers.whichlooklike.space>.
   under the chart says where you are, with the key. Progress is kept as
   Sweat Shop counts it, steps and all; a jumper kept before the steps
   were counted carries on from the same stitch.
-- **Pattern:** in the designer, the rest, ready to print. It has the sizes, materials (yarn,
-  needles, beads by size and tone, thread) and tension. It explains how to
-  read the chart and gives every round of the shaping in words, checked
-  against the knitting by tests. It ends with the embroidery and finishing.
 - **Counts:** beads by size and tone, yarn in metres, two-colour rounds and
   floats longer than seven stitches.
 
