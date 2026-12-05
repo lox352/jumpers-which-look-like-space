@@ -44,9 +44,9 @@ const PALE = 0.7;
 const PAPER = rgb("#efece6");
 
 export function JumperPage({ project, tab, onTab, onHome, onCopy }: Props) {
-  const design: Design = useMemo(() => designAt(project.design), [project.design]);
+  const design: Design = useMemo(() => designAt(project.design, "level"), [project.design]);
   const knitting = useMemo(() => loadKnitting(project.id), [project.id]);
-  const { garment, positions, isSettled, mannequin } = useBody(design.construction, design.size, design.gauge);
+  const { garment, positions, isSettled, mannequin } = useBody(design.construction, design.size, design.gauge, design.backNeck);
   const fits = useMemo(
     () => !!garment && !!knitting && knitting.yarn.length === garment.count && fingerprintOf(garment) === project.fingerprint,
     [garment, knitting, project.fingerprint],
@@ -95,12 +95,12 @@ export function JumperPage({ project, tab, onTab, onHome, onCopy }: Props) {
     const out = new Float32Array(3 * garment.count);
     for (let i = 0; i < garment.count; i++) {
       const c = knitting.yarn[i] ? milky : night;
-      const pale = i >= progress ? PALE : 0;
+      const pale = garment.worked[i] >= progress ? PALE : 0;
       for (let k = 0; k < 3; k++) out[3 * i + k] = c[k] + (PAPER[k] - c[k]) * pale;
     }
     return out;
   }, [garment, knitting, fits, design.night, design.milky, progress]);
-  const beadsOn = useMemo(() => (knitting ? knitting.beads.filter((b) => b.stitch < progress) : []), [knitting, progress]);
+  const beadsOn = useMemo(() => (knitting && garment ? knitting.beads.filter((b) => garment.worked[b.stitch] < progress) : []), [knitting, garment, progress]);
   const [showBody, setShowBody] = useState(true);
   const [picked, setPicked] = useState(-1);
 
@@ -215,7 +215,7 @@ export function JumperPage({ project, tab, onTab, onHome, onCopy }: Props) {
                     <strong>{constellationOf(picked) ?? "Between the constellations"}</strong>
                     <span className="quiet">
                       {PIECE_NAMES[garment.rounds[garment.round[picked]].piece]}, round {roundNumber(garment, garment.round[picked])}, stitch{" "}
-                      {picked - garment.rounds[garment.round[picked]].start + 1} · {picked < progress ? "knitted" : "not knitted yet"}
+                      {picked - garment.rounds[garment.round[picked]].start + 1} · {garment.worked[picked] < progress ? "knitted" : "not knitted yet"}
                     </span>
                   </div>
                 )}

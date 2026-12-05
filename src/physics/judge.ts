@@ -63,7 +63,7 @@ export const creases = (g: Garment, p: Float32Array, span = 1) => {
       for (let k = 0; k < r.length; k++) {
         const i = r.start + k;
         // The back: behind the middle of the trunk.
-        if (p[3 * i + 2] > -2) continue;
+        if (p[3 * i + 2] > -2 || (r.open && (k < span || k + span >= r.length))) continue;
         add(sums.along, i, r.start + ((k - span + r.length) % r.length), r.start + ((k + span) % r.length));
         let d = i, u = i;
         for (let q = 0; q < span; q++) {
@@ -107,7 +107,7 @@ export const facingIn = (g: Garment, p: Float32Array) => {
     for (let i = r.start; i < r.start + r.length; i++) for (let q = 0; q < 3; q++) c[q] += p[3 * i + q] / r.length;
     for (let k = 0; k < r.length; k++) {
       const s = r.start + k, b = g.below[s];
-      if (b < 0) continue;
+      if (b < 0 || (r.open && (k === 0 || k === r.length - 1))) continue;
       const prev = r.start + ((k - 1 + r.length) % r.length), next = r.start + ((k + 1) % r.length);
       const a = [0, 1, 2].map((q) => p[3 * next + q] - p[3 * prev + q]);
       const u = [0, 1, 2].map((q) => p[3 * s + q] - p[3 * b + q]);

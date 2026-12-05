@@ -28,13 +28,14 @@ import { Garment } from "./garment";
  * Done in the page, in a few milliseconds: nothing has to be settled anew.
  */
 
-/** Each piece's rounds, in order. */
+/** Each piece's rounds, in order; a piece's short rows apart from its rounds, as a part of their own. */
 const roundsByPiece = (g: Garment) => {
   const out = new Map<number, number[]>();
   g.rounds.forEach((r, k) => {
-    const list = out.get(r.piece);
+    const key = r.open ? 100 + r.piece : r.piece;
+    const list = out.get(key);
     if (list) list.push(k);
-    else out.set(r.piece, [k]);
+    else out.set(key, [k]);
   });
   return out;
 };
@@ -47,11 +48,12 @@ export const lineageFractions = (g: Garment): Float64Array => {
     // Back to its even share by this much a round.
     const back = Math.min(1, 12 / rounds.length);
     for (const k of rounds.slice(1)) {
-      const { start, length, piece } = g.rounds[k];
+      const { start, length, piece, open } = g.rounds[k];
       const has = new Uint8Array(length);
       for (let i = 0; i < length; i++) {
         const s = start + i, parent = g.into[s];
-        if (parent < 0 || g.piece[parent] !== piece) continue;
+        // A short row is worked partly into the neck: as far round as its stitch there.
+        if (parent < 0 || (g.piece[parent] !== piece && !open)) continue;
         // Kept near its own share, unwrapped, so that a round's fractions still rise along it.
         const from = g.fraction[s] + wrap(phi[parent] - g.fraction[s]);
         phi[s] = from + (g.fraction[s] - from) * back;
@@ -61,9 +63,9 @@ export const lineageFractions = (g: Garment): Float64Array => {
       // The rest, an increase's or a pick-up's, evenly between the two either side that have a parent.
       for (let i = 0; i < length; i++) {
         if (has[i]) continue;
-        let a = i - 1, b = i + 1, steps = 2;
-        while (!has[(a + length) % length]) { a--; steps++; }
-        while (!has[b % length]) { b++; steps++; }
+        let a = i - 1, b = i + 1;
+        while (!has[(a + length) % length]) a--;
+        while (!has[b % length]) b++;
         const pa = phi[start + ((a + length) % length)] + Math.floor(a / length);
         const pb = phi[start + (b % length)] + Math.floor(b / length);
         const v = pa + ((pb - pa) * (i - a)) / (b - a);
@@ -78,7 +80,20 @@ export const lineageFractions = (g: Garment): Float64Array => {
 
 /** Into `out`, the place at fraction t round a settled round, between the two stitches either side of it, round the join. */
 const roundAt = (g: Garment, f: Float64Array, positions: Float32Array, round: number, t: number, out: Float32Array, o: number, weight: number) => {
-  const { start, length } = g.rounds[round];
+  const { start, length, open } = g.rounds[round];
+  if (open) {
+    // A short row, not round the join: between its two stitches either side of t, or at its end.
+    let lo = 0, hi = length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (f[start + mid] <= t) lo = mid + 1; else hi = mid;
+    }
+    const a = Math.max(0, lo - 1), b = Math.min(length - 1, lo);
+    const fa = f[start + a], fb = f[start + b];
+    const w = fb > fa ? Math.min(1, Math.max(0, (t - fa) / (fb - fa))) : 0;
+    for (let k = 0; k < 3; k++) out[o + k] += weight * ((1 - w) * positions[3 * (start + a) + k] + w * positions[3 * (start + b) + k]);
+    return;
+  }
   // The first stitch past t, by halving: fractions rise along a round.
   let lo = 0, hi = length;
   while (lo < hi) {
@@ -118,7 +133,7 @@ export const transferShape = (target: Garment, reference: Garment, positions: Fl
       const r0 = Math.floor(u), r1 = Math.min(nr - 1, r0 + 1), w = u - r0;
       const { start, length } = target.rounds[k];
       for (let i = start; i < start + length; i++) {
-        const t = ourPhi[i] - Math.floor(ourPhi[i]);
+        const t = target.rounds[k].open ? ourPhi[i] : ourPhi[i] - Math.floor(ourPhi[i]);
         roundAt(reference, theirPhi, positions, settled[r0], t, out, 3 * i, 1 - w);
         if (w > 0) roundAt(reference, theirPhi, positions, settled[r1], t, out, 3 * i, w);
       }

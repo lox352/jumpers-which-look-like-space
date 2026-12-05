@@ -180,8 +180,10 @@ export const chartSky = (garment: Garment, directions: Float32Array, beads: Dire
   const yarn = new Uint8Array(garment.count);
   const column = columnOf(garment);
   const [m0, m1, m2, m3, m4, m5, m6, m7, m8] = toSky;
+  // The back neck's short rows are knitted plain, in the night's yarn, and take no beads: worked back and forth, a wrong-side row would carry its floats and place its beads from behind.
+  const shortRow = (i: number) => garment.rounds[garment.round[i]].open === true;
   for (let i = 0; i < garment.count; i++) {
-    if (garment.kind[i] === Kind.Rib) continue;
+    if (garment.kind[i] === Kind.Rib || shortRow(i)) continue;
     const x = directions[3 * i], y = directions[3 * i + 1], z = directions[3 * i + 2];
     const level = milkyWayAt(raster, m0 * x + m1 * y + m2 * z, m3 * x + m4 * y + m5 * z, m6 * x + m7 * y + m8 * z);
     if (options.milkyWay === "solid") yarn[i] = level >= options.outline ? 1 : 0;
@@ -197,7 +199,7 @@ export const chartSky = (garment: Garment, directions: Float32Array, beads: Dire
     const at = landings(sheets, x, y, z, once);
     if (!at.length) lost++;
     for (const stitch of at) {
-      if (taken.has(stitch)) { hidden++; continue; }
+      if (taken.has(stitch) || shortRow(stitch)) { hidden++; continue; }
       taken.set(stitch, { stitch, star, size: beadSize(star.magnitude), tone: beadTone(star.bv) });
     }
   }

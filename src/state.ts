@@ -1,4 +1,4 @@
-import { Construction, constructions } from "./garment/garment";
+import { BackNeck, Construction, constructions } from "./garment/garment";
 import { Gauge, defaultGauge, gaugeAllowed, sizes } from "./garment/sizes";
 import { MilkyWayStyle } from "./sky/chart";
 import { ProjectionKind, UnderArms } from "./sky/projection";
@@ -28,6 +28,12 @@ export interface SkySource {
 export interface Design {
   construction: Construction;
   size: string;
+  /**
+   * The back of the neck raised by short rows, or level. Every new design is
+   * raised; a jumper started before short rows came, whose design says
+   * nothing, stays level, stitch for stitch (see projects.ts).
+   */
+  backNeck: BackNeck;
   /** The tension, stitches and rounds to 10cm. */
   gauge: Gauge;
   projection: ProjectionKind;
@@ -56,6 +62,7 @@ export type Sleeves = "folded" | "seam";
 export const defaultDesign: Design = {
   construction: "round",
   size: "106",
+  backNeck: "raised",
   gauge: defaultGauge,
   projection: "radial",
   underArms: "both",
@@ -82,6 +89,7 @@ export const toAddress = (d: Design) => {
   const p = new URLSearchParams();
   p.set("yoke", d.construction);
   p.set("size", d.size);
+  p.set("neck", d.backNeck);
   if (d.gauge.stitches !== defaultGauge.stitches || d.gauge.rows !== defaultGauge.rows) p.set("gauge", `${d.gauge.stitches}x${d.gauge.rows}`);
   p.set("cast", d.projection);
   if (d.underArms !== "both") p.set("arms", d.underArms);
@@ -117,6 +125,8 @@ export const fromAddress = (text: string): Partial<Design> => {
   if (yoke && (constructions as readonly string[]).includes(yoke)) out.construction = yoke as Construction;
   const size = p.get("size");
   if (size && sizes.some((s) => s.id === size)) out.size = size;
+  const neck = p.get("neck");
+  if (neck === "level" || neck === "raised") out.backNeck = neck;
   const [stitches, rows] = (p.get("gauge") ?? "").split("x").map(Number);
   if (gaugeAllowed({ stitches, rows })) out.gauge = { stitches, rows };
   const cast = p.get("cast");
@@ -164,7 +174,12 @@ export const fromAddress = (text: string): Partial<Design> => {
 const STORE = "jumpers.design";
 
 /** A design from its address. */
-export const designAt = (address: string): Design => ({ ...defaultDesign, ...fromAddress(address) });
+/**
+ * The design an address says. One that says nothing of the back of the neck
+ * was written before short rows came: a design to carry on with is raised,
+ * as every new one is, but a jumper started then is level (`neck`).
+ */
+export const designAt = (address: string, neck: BackNeck = "raised"): Design => ({ ...defaultDesign, backNeck: neck, ...fromAddress(address) });
 
 /** The design last worked on in this browser, or the default. */
 export const storedDesign = (): Design => {

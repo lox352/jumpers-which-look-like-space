@@ -1,7 +1,7 @@
 import { Garment, Piece, Stitch as Code } from "../garment/garment";
 import type { Stitch } from "../sweatshop/pattern/Stitch";
 import { isFabric } from "../sweatshop/pattern/Stitch";
-import type { KindId } from "../sweatshop/pattern/kinds";
+import { type KindId, otherSide } from "../sweatshop/pattern/kinds";
 import type { SweaterStitches } from "../sweatshop/pattern/knitted";
 import type { Held, RoundKind } from "../sweatshop/pattern/rounds";
 import type { StitchKeyId, StitchNote } from "../sweatshop/pattern/design";
@@ -97,6 +97,8 @@ export interface Knitting {
   built: SweaterStitches;
   /** Each of our stitches' id here. */
   ids: Int32Array;
+  /** Our stitches in the order they are worked: see Garment.worked. */
+  order: Int32Array;
   /** Our stitch for each id here, or -1 for a step or a bind-off. */
   ours: Int32Array;
   /** The last id: done once progress gets there. */
@@ -131,6 +133,7 @@ export const knittingOf = (g: Garment): Knitting => {
   const rounds: number[][] = [];
   const labels: string[] = [];
   const roundPieces: string[] = [];
+  const kinds: RoundKind[] = [];
   const needleChanges: number[] = [];
   const holds: Held[] = [];
   let needles = ribMm;
@@ -183,6 +186,7 @@ export const knittingOf = (g: Garment): Knitting => {
       for (let i = 0; i < r.length; i++) castOn.push(fabric(piece, "castOn", []));
       rounds.push(castOn);
       roundPieces.push(piece);
+      kinds.push("round");
       labels.push(`${section} · cast on`);
       step("join", piece);
       step("marker", piece, { marker: "the start of the round" });
@@ -202,11 +206,13 @@ export const knittingOf = (g: Garment): Knitting => {
     }
     if (sleeveSecond) step("marker", piece, { marker: `the start of the ${PIECE_NAMES[r.piece].toLowerCase()}'s rounds` });
 
-    // ---- the round
+    // ---- the round, or a short row: one worked from the wrong side goes back the other way, its knits purled
     const round: number[] = [];
     const dividing = r.piece === Piece.Body && r.index === 0;
+    const wrong = r.side === "wrong";
     let lastFrom = -1;
-    for (let i = 0; i < r.length; i++) {
+    for (let w = 0; w < r.length; w++) {
+      const i = wrong ? r.length - 1 - w : w;
       const s = r.start + i;
       const code = g.stitch[s];
       const from = g.into[s];
@@ -238,16 +244,24 @@ export const knittingOf = (g: Garment): Knitting => {
         : from < 0
           ? [castOn[i]]
           : [ids[from], ...(g.intoSecond[s] >= 0 ? [ids[g.intoSecond[s]]] : [])];
-      const id = fabric(piece, kindOf[code], into, code === Code.PickUp && from >= 0 ? { from: ids[from] } : {});
+      const id = wrong
+        ? fabric(piece, otherSide(kindOf[code]), into, { wrongSide: true })
+        : fabric(piece, kindOf[code], into, code === Code.PickUp && from >= 0 ? { from: ids[from] } : {});
       ids[s] = id;
       round.push(id);
       if (from >= 0 && code !== Code.PickUp) lastFrom = from;
     }
     rounds.push(round);
     roundPieces.push(piece);
+    kinds.push(r.side ?? "round");
     const shaped = (() => { for (let i = 0; i < r.length; i++) { const c = g.stitch[r.start + i]; if (c === Code.M1L || c === Code.M1R || c === Code.K2tog || c === Code.SSK) return true; } return false; })();
+    // German short rows: turned at each end but the last, which runs on to the start of the round.
+    const shortRows = g.rounds.filter((x) => x.open);
+    const nth = shortRows.indexOf(r);
+    if (r.open && nth < shortRows.length - 1) step("turn", piece);
     labels.push(
-      dividing ? `${section} · dividing round`
+      r.open ? (nth < shortRows.length - 1 ? `${section} · short row ${nth + 1}, ${r.side} side` : `${section} · short rows, to the start of the round`)
+      : dividing ? `${section} · dividing round`
           : sleeveTop ? `${section} · pick-up round`
             : r.rib ? `${section} · ${ribWords(g, r.start, r.length)} round`
               : `${section} · ${shaped ? "shaping" : "plain"} round`,
@@ -263,6 +277,7 @@ export const knittingOf = (g: Garment): Knitting => {
       }
       rounds.push(off);
       roundPieces.push(piece);
+      kinds.push("round");
       labels.push(`${section} · bind off`);
     }
   });
@@ -276,7 +291,8 @@ export const knittingOf = (g: Garment): Knitting => {
 
   const ours = new Int32Array(stitches.length).fill(-1);
   ids.forEach((id, s) => { ours[id] = s; });
-  const kinds: RoundKind[] = rounds.map(() => "round");
+  const order = new Int32Array(g.count);
+  g.worked.forEach((w, s) => { order[w] = s; });
   const roundHeight = (2 * g.gauge.stitches) / g.gauge.rows;
   const built: SweaterStitches = {
     stitches,
@@ -290,7 +306,7 @@ export const knittingOf = (g: Garment): Knitting => {
     roundHeight,
     knitting: { fromSeam: true, stitches, rounds, roundKinds: kinds, roundPieces, roundHeight },
   };
-  return { built, ids, ours, last: stitches.length - 1 };
+  return { built, ids, order, ours, last: stitches.length - 1 };
 };
 
 /**
@@ -351,7 +367,7 @@ export const oursKnitted = (k: Knitting, progress: number): number => {
   let low = 0, high = k.ids.length;
   while (low < high) {
     const middle = (low + high) >> 1;
-    if (k.ids[middle] <= progress) low = middle + 1;
+    if (k.ids[k.order[middle]] <= progress) low = middle + 1;
     else high = middle;
   }
   return low;
@@ -359,4 +375,4 @@ export const oursKnitted = (k: Knitting, progress: number): number => {
 
 /** Sweat Shop's progress once `knitted` of our stitches are: the last of them, and none of the steps after it. */
 export const progressOf = (k: Knitting, knitted: number): number =>
-  knitted <= 0 ? 0 : knitted >= k.ids.length ? k.last : k.ids[knitted - 1];
+  knitted <= 0 ? 0 : knitted >= k.ids.length ? k.last : k.ids[k.order[knitted - 1]];

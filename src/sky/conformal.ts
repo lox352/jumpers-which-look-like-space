@@ -88,12 +88,17 @@ export const fromTheKnitting = (g: Garment, positions: Float32Array) => {
   let down = 0, divide = 0;
   for (const piece of [Piece.Yoke, Piece.Body]) {
     for (const r of g.rounds) {
-      if (r.piece !== piece || r.rib) continue;
+      if (r.piece !== piece || r.rib || r.open) continue;
       down += (2 * Math.PI * g.rowCm) / (r.length * g.stitchCm);
       height[g.rounds.indexOf(r)] = down;
     }
     if (piece === Piece.Yoke) divide = down;
   }
+  // The back neck's short rows, above the yoke's first round, a neck's round apart.
+  const shortRows = g.rounds.filter((r) => r.open);
+  shortRows.forEach((r, k) => {
+    height[g.rounds.indexOf(r)] = ((k + 1 - shortRows.length) * 2 * Math.PI * g.rowCm) / (g.counts.neck * g.stitchCm);
+  });
   for (const piece of [Piece.SleeveLeft, Piece.SleeveRight]) {
     let s = divide;
     for (const r of g.rounds) {
@@ -141,6 +146,7 @@ export const fromTheKnitting = (g: Garment, positions: Float32Array) => {
         const centre = (2 * Math.PI * (sideOf(r.piece) - bodyCount / 2)) / bodyCount;
         lon[s] = centre + (way.get(r.piece)! * 2 * Math.PI * (k - r.length / 2)) / bodyCount;
       } else if (r.piece === Piece.Body) lon[s] = bodyLon(j, k);
+      else if (r.open) lon[s] = 2 * Math.PI * ((((g.fraction[s] % 1) + 1) % 1) - 0.5);
       else lon[s] = (2 * Math.PI * (k - r.length / 2 + 0.5)) / r.length;
     }
   });
@@ -158,6 +164,7 @@ export const fabricTriangles = (g: Garment) => {
     if (round.rib) continue;
     const n = round.length;
     for (let k = 0; k < n; k++) {
+      if (round.open && k === n - 1) continue;
       const a = round.start + k, b = round.start + ((k + 1) % n);
       const c = g.below[a], d = g.below[b];
       if (!fabric(a) || !fabric(c) || !fabric(d) || g.round[c] !== g.round[d]) continue;

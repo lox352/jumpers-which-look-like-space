@@ -1,4 +1,4 @@
-import { Garment, Marker, Piece, Stitch } from "../garment/garment";
+import { Garment, Marker, Piece, Stitch, shortRowsFor } from "../garment/garment";
 import { Gauge } from "../garment/sizes";
 import { BEAD_SIZES, BEAD_TONES, Bead } from "../sky/chart";
 
@@ -152,6 +152,8 @@ export interface RoundWords {
   /** Indices into garment.rounds, first and last, worked alike. */
   from: number;
   to: number;
+  /** What to call it, where it is not a numbered round: a short row. */
+  label?: string;
   text: string;
   /** Stitches on the needle after it. */
   stitches: number;
@@ -168,8 +170,14 @@ const isRib = (g: Garment, round: number) => g.rounds[round].rib;
 export const pieceWords = (g: Garment, piece: number): RoundWords[] => {
   const out: RoundWords[] = [];
   const indices = g.rounds.flatMap((r, k) => (r.piece === piece ? [k] : []));
+  const shortRows = shortRowWords(g);
   for (const k of indices) {
     const r = g.rounds[k];
+    const short = shortRows.get(k);
+    if (short) {
+      out.push({ from: k, to: k, ...short, stitches: g.counts.neck });
+      continue;
+    }
     const plain = isPlain(g, k), rib = isRib(g, k);
     const last = out[out.length - 1];
     if (last && (plain || rib) && g.rounds[last.to].length === r.length && ((plain && isPlain(g, last.to)) || (rib && isRib(g, last.to)))) {
@@ -188,6 +196,35 @@ export const pieceWords = (g: Garment, piece: number): RoundWords[] => {
     }
     out.push({ from: k, to: k, text, stitches: r.length });
   }
+  return out;
+};
+
+/**
+ * The back of the neck's German short rows, in words: each turn leaves a
+ * double stitch (DS), worked as one stitch when a later row comes to it. In
+ * Night alone.
+ */
+const shortRowWords = (g: Garment): Map<number, { label: string; text: string }> => {
+  const out = new Map<number, { label: string; text: string }>();
+  const rows = g.rounds.flatMap((r, k) => (r.open ? [k] : []));
+  if (!rows.length) return out;
+  const reaches = shortRowsFor(g.counts.neck);
+  rows.forEach((k, n) => {
+    const pair = Math.floor(n / 2), right = g.rounds[k].side === "right";
+    if (n === rows.length - 1) {
+      out.set(k, { label: "Then", text: "DS, knit to the marker. In the first round of the yoke, knit each of the two double stitches left as one stitch as you come to it" });
+      return;
+    }
+    const label = `Short row ${n + 1} (${right ? "right" : "wrong"} side)`;
+    const more = pair === 0 ? reaches[0] : reaches[pair] - reaches[pair - 1];
+    const [work, sideName] = right ? ["knit", "k"] : ["purl", "p"];
+    const text = n === 0
+      ? `${sideName}${reaches[0]}, turn`
+      : n === 1
+        ? `DS, purl to the marker, slip it, p${reaches[0]}, turn`
+        : `DS, ${work} to the marker, slip it, ${work} to the double stitch, ${work} it as one, ${sideName}${more}, turn`;
+    out.set(k, { label, text });
+  });
   return out;
 };
 
@@ -211,6 +248,7 @@ const summary = (g: Garment, round: number) => {
 };
 
 export const describeRounds = (g: Garment, words: RoundWords) => {
+  if (words.label) return words.label;
   const a = roundNumber(g, words.from), b = roundNumber(g, words.to);
   return a === b ? `Round ${a}` : `Rounds ${a}–${b}`;
 };

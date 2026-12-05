@@ -66,19 +66,21 @@ export const even = (g: Garment, options: EvenOptions = {}): Float32Array => {
   const n = g.count;
   const fabricRounds = (piece: number) => g.rounds.filter((r) => r.piece === piece && !r.rib);
   const yoke = fabricRounds(Piece.Yoke), body = fabricRounds(Piece.Body);
+  // The neck's opening is the yoke's first whole round, below the back neck's short rows.
+  const opening = yoke.find((r) => !r.open)!;
 
   // 1: the longitudes as the conformal map starts them; the heights evenly by the stitch.
   const start = { lon: fromTheKnitting(g, p).lon, z: new Float64Array(n) };
   const disc = (stitches: number) => (stitches * g.stitchCm) ** 2 / (4 * Math.PI) / (g.stitchCm * g.rowCm);
-  let total = disc(yoke[0].length) + disc(body[body.length - 1].length);
+  let total = disc(opening.length) + disc(body[body.length - 1].length);
   for (const r of [...yoke, ...body]) total += r.length;
-  let above = disc(yoke[0].length);
+  let above = disc(opening.length);
   for (const r of [...yoke, ...body]) {
     const z = 1 - (2 * (above + r.length / 2)) / total;
     for (let k = 0; k < r.length; k++) start.z[r.start + k] = z;
     above += r.length;
   }
-  const divide = 1 - (2 * (disc(yoke[0].length) + yoke.reduce((a, r) => a + r.length, 0))) / total;
+  const divide = 1 - (2 * (disc(opening.length) + yoke.reduce((a, r) => a + r.length, 0))) / total;
   const step = (2 * g.counts.body) / total;
   for (const piece of [Piece.SleeveLeft, Piece.SleeveRight]) {
     fabricRounds(piece).forEach((r, j) => { for (let k = 0; k < r.length; k++) start.z[r.start + k] = divide - (j + 0.5) * step; });
@@ -124,15 +126,16 @@ export const even = (g: Garment, options: EvenOptions = {}): Float32Array => {
     weight[t] = Math.max(twice / 2, cell / 6);
     if (!sleeveTriangle(g, tris, t)) fabricArea += twice / 2;
   }
-  const perimeter = (r: { start: number; length: number }) => {
+  const perimeter = (r: { start: number; length: number; open?: boolean }) => {
     let l = 0;
     for (let k = 0; k < r.length; k++) {
+      if (r.open && k === r.length - 1) continue;
       const a = r.start + k, b = r.start + ((k + 1) % r.length);
       l += Math.hypot(p[3 * b] - p[3 * a], p[3 * b + 1] - p[3 * a + 1], p[3 * b + 2] - p[3 * a + 2]);
     }
     return l;
   };
-  const openings = (perimeter(yoke[0]) ** 2 + perimeter(body[body.length - 1]) ** 2) / (4 * Math.PI);
+  const openings = (perimeter(opening) ** 2 + perimeter(body[body.length - 1]) ** 2) / (4 * Math.PI);
   const scale = Math.sqrt((4 * Math.PI) / (fabricArea + openings));
 
   // The system, the same for longitude and height: each triangle's gradient against its target, and the pull.

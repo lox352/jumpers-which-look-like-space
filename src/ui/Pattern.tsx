@@ -49,7 +49,7 @@ export function Pattern(p: Props) {
       ))}
     </ol>
   );
-  const plainRounds = (piece: number) => g.rounds.filter((r) => r.piece === piece).length;
+  const plainRounds = (piece: number) => g.rounds.filter((r) => r.piece === piece && !r.open).length;
 
   return (
     <article className="pattern">
@@ -148,8 +148,17 @@ export function Pattern(p: Props) {
 
       <section>
         <h2>{PIECE_NAMES[Piece.Yoke]}</h2>
+        {g.backNeck === "raised" && (
+          <p>
+            Change to {NEEDLES.main} needles. First raise the back of the neck with German short rows, in Night alone: worked back and forth across
+            the back, each pair turning further out, they make the back of the neck {g.rounds.filter((r) => r.open).length - 1} rows higher than the front,
+            as a neck is. To turn, turn the work and make a double stitch (DS): with the yarn in front, slip the first stitch purlwise, then pull the
+            yarn up over the needle so that the stitch's two legs sit on it. When a later row comes to a double stitch, work its two legs together
+            as one stitch.
+          </p>
+        )}
         <p>
-          Change to {NEEDLES.main} needles and work from the chart, joining the Milky Way yarn where it first appears.
+          {g.backNeck === "raised" ? "Then work from the chart" : `Change to ${NEEDLES.main} needles and work from the chart`}, joining the Milky Way yarn where it first appears.
           {g.construction !== "round" && " Where the raglan lines begin, place a marker either side of each sleeve's stitches, and make each line's increases beside its marker, leaning away from it."}
           {" "}The yoke grows from {counts.neck} to {counts.yoke} stitches in {plainRounds(Piece.Yoke)} rounds.
         </p>

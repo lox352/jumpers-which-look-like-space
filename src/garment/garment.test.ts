@@ -195,3 +195,32 @@ describe("the markers", () => {
     expect(g.markers.filter((m) => !m.atStart)).toHaveLength(construction === "raglan" ? 4 : 0);
   });
 });
+
+describe("the back of the neck raised by short rows", () => {
+  for (const construction of constructions) {
+    it(`stands higher at the back by its short rows, each column worked one into the next (${construction})`, () => {
+      const level = knit(construction, sizes[3]);
+      const g = knit(construction, sizes[3], undefined, { backNeck: "raised" });
+      const rows = g.rounds.filter((r) => r.open);
+      expect(rows.map((r) => r.side)).toEqual(["right", "wrong", "right", "wrong", "right", "wrong", "right"]);
+      expect(g.count - level.count).toBe(rows.reduce((a, r) => a + r.length, 0));
+      // Up each column from the yoke's first round to the neck: the middle of the back crosses every short row, the front none.
+      const first = g.rounds.find((r) => r.piece === Piece.Yoke && !r.open)!;
+      const height = (s: number) => {
+        let n = 0;
+        for (let q = g.into[s]; q >= 0 && g.piece[q] === Piece.Yoke; q = g.into[q]) n++;
+        return n;
+      };
+      const columns = Array.from({ length: first.length }, (_, i) => first.start + i).filter((s) => g.into[s] >= 0);
+      const heights = columns.map(height);
+      expect(Math.max(...heights)).toBe(6);
+      expect(heights[Math.floor(heights.length / 2)]).toBe(0);
+      // Every stitch is worked once, in an order that is a permutation of the stitches.
+      const seen = new Uint8Array(g.count);
+      g.worked.forEach((w) => seen[w]++);
+      expect(seen.every((v) => v === 1)).toBe(true);
+      // Ends apart: a short row's last stitch is no neighbour of its first.
+      expect(rows.every((r) => g.fraction[r.start] < g.fraction[r.start + r.length - 1])).toBe(true);
+    });
+  }
+});

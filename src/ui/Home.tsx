@@ -18,7 +18,7 @@ interface Props {
 const share = (p: Project) => Math.min(100, (p.progress / p.count) * 100);
 
 function JumperCard({ project, children }: { project: Project; children?: React.ReactNode }) {
-  const design = useMemo(() => designAt(project.design), [project.design]);
+  const design = useMemo(() => designAt(project.design, "level"), [project.design]);
   const yoke = YOKES.find((y) => y.id === design.construction)!.name;
   const done = project.progress >= project.count;
   return (

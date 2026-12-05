@@ -137,7 +137,13 @@ To be served at <https://jumpers.whichlooklike.space>.
   stitches by `src/pattern/sweatshop.ts`. That writes the jumper out as
   Sweat Shop writes a sweater: every stitch and every step, in the order
   it is worked. The neck is cast on and joined in the round, with a marker
-  for its start. Raglan markers are placed, and taken off in the dividing
+  for its start. After the rib, the back of the neck is raised by German
+  short rows, as Sweat Shop raises it: three pairs, worked across the back
+  from the marker, a sixth of the neck first and a twentieth more each
+  pair, turned with a double stitch at each end. A neck sits higher at the
+  back than the front, and without them the jumper rides up behind. They
+  are knitted plain, so the stars start above them. Jumpers started before
+  short rows came keep a level neck. Raglan markers are placed, and taken off in the dividing
   round. Needles change between the rib and the colourwork. In the
   dividing round each sleeve's stitches go on hold, and the underarm is
   cast on in their place. Each sleeve begins by taking its held stitches
@@ -232,9 +238,13 @@ out from its sides, as a jumper is worn:
    body's wrists, puts it on, tugs the hem and cuffs down and lets it hang.
    This is position-based dynamics: every stitch is a particle, tied to its
    neighbours along the round and to the stitch it was worked into. Each tie
-   is slack between bunched and full length. There are 2,000 short steps,
+   is slack between bunched and full length. Each round is bent back a
+   little towards its curve as knitted, as the earth site's settle does, so
+   it takes up spare room by bunching and not in pleats down the back.
+   There are 2,000 short steps,
    and the skin pushes the stitches out. The result is a position per
-   stitch in `public/shapes/`.
+   stitch in `public/shapes/`: `<construction>-<size>.bin` raised at the
+   back of the neck, and `-level.bin` for the jumpers started before.
 3. `scripts/mannequins.ts` packs the bodies small, so the site can show
    them in `public/bodies/`.
 
@@ -259,10 +269,19 @@ node scripts/sky-data.mjs <d3-celestial data> [<folder with constellations.bound
 python -m venv .venv && . .venv/bin/activate
 pip install --index-url https://download.pytorch.org/whl/cpu torch
 pip install anny trimesh scipy
-python scripts/bodies.py                                   # bodies/, a few minutes
+python scripts/bodies.py [size ...]                        # bodies/, a few minutes
 npx vite-node scripts/settle.ts [construction] [size]      # public/shapes/, about 3 minutes a shape
+NECK=level npx vite-node scripts/settle.ts ...             # the same, with a level neck
 npx vite-node scripts/mannequins.ts                        # public/bodies/
+SHAPES=<folder> npx vite-node scripts/settle.ts ...        # a trial, kept out of the site
+[NECK=level] npx vite-node scripts/judge.ts [construction] [size] [folder ...]   # scores settles side by side
 ```
+
+`scripts/judge.ts` scores a settle by numbers, as the earth site does: how
+creased the back is, how far round the neck, hem and cuffs hang, the neck's
+height at the front and back, the hem's in four quarters (a lean), stitches
+facing in, and how far each stitch is from the one it is worked into, here
+and carried to a loose and a fine tension.
 
 Several settles can run at once, one construction and size each; they share
 `public/shapes/index.json` safely.

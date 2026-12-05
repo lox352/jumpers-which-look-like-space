@@ -31,7 +31,10 @@ export const frames = (g: Garment, positions: Float32Array) => {
   for (const round of g.rounds) {
     for (let k = 0; k < round.length; k++) {
       const i = round.start + k;
-      const next = round.start + ((k + 1) % round.length), prev = round.start + ((k + round.length - 1) % round.length);
+      let next = round.start + ((k + 1) % round.length), prev = round.start + ((k + round.length - 1) % round.length);
+      // A short row's ends do not meet: at either end, along it from the stitch itself.
+      if (round.open && k === round.length - 1) next = i;
+      if (round.open && k === 0) prev = i;
       let ax = P[3 * next] - P[3 * prev], ay = P[3 * next + 1] - P[3 * prev + 1], az = P[3 * next + 2] - P[3 * prev + 2];
       let l = Math.hypot(ax, ay, az) || 1;
       ax /= l; ay /= l; az /= l;
@@ -139,6 +142,7 @@ export const buildKnitting = (g: Garment, positions: Float32Array, f: Frames): K
   for (const round of g.rounds) {
     for (let k = 0; k < round.length; k++) {
       const i = round.start + k, j = round.start + ((k + 1) % round.length);
+      if (round.open && k === round.length - 1) continue;
       const bi = g.below[i], bj = g.below[j];
       if (bi < 0 || bj < 0) continue;
       const span = Math.hypot(positions[3 * bi] - positions[3 * bj], positions[3 * bi + 1] - positions[3 * bj + 1], positions[3 * bi + 2] - positions[3 * bj + 2]);

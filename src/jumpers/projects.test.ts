@@ -109,6 +109,8 @@ describe("every jumper's stitches", () => {
         prints[`${c}-${s.id}`] = fingerprintOf(knit(c, s, defaultGauge, { wrist }));
         // And without the body's wrist, which only aims the sleeves.
         expect(fingerprintOf(knit(c, s, defaultGauge))).toBe(prints[`${c}-${s.id}`]);
+        // Raised at the back of the neck by short rows, as every jumper started since is.
+        prints[`${c}-${s.id}-raised`] = fingerprintOf(knit(c, s, defaultGauge, { wrist, backNeck: "raised" }));
       }
       prints[`${c}-106-24x32`] = fingerprintOf(knit(c, sizeById("106"), { stitches: 24, rows: 32 }));
       prints[`${c}-86-36x44`] = fingerprintOf(knit(c, sizeById("86"), { stitches: 36, rows: 44 }));

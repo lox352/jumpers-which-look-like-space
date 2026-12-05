@@ -18,14 +18,14 @@ import { apply, mirrorOf, multiply, presets, transpose } from "./rotation";
  * the jumper's upright axis.
  */
 const index = JSON.parse(readFileSync("public/shapes/index.json", "utf8"));
-const g = knit("round", sizeById("106"), undefined, { wrist: index["round-106"].wrist });
+const g = knit("round", sizeById("106"), undefined, { wrist: index["round-106"].wrist, backNeck: "raised" });
 const raw = readFileSync("public/shapes/round-106.bin");
 const p = unpackShape(new Int16Array(raw.buffer, raw.byteOffset, raw.byteLength / 2));
 const axis = fromTheAxis(g, p);
 const options = { rotation: presets[0].matrix, mirrored: true, magnitudeLimit: 4.5, milkyWay: "solid" as const, outline: 1 };
 const toJumper = transpose(multiply(options.rotation, mirrorOf(options.mirrored)));
 
-const coarse = knit("round", sizeById("106"), { stitches: 16, rows: 16 }, { wrist: index["round-106"].wrist });
+const coarse = knit("round", sizeById("106"), { stitches: 16, rows: 16 }, { wrist: index["round-106"].wrist, backNeck: "raised" });
 const casts = {
   "from the chest": () => { const d = radial(g, p); return { d, shows: outermost(g, p, d) }; },
   conformally: () => ({ d: fold(g, conformal(g, { positions: p, coarse }).directions), sheets: sheetsOf(g) }),

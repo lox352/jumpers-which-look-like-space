@@ -1,4 +1,4 @@
-import { knit, Construction } from "../garment/garment";
+import { BackNeck, Construction, knit } from "../garment/garment";
 import { Gauge, sizeById } from "../garment/sizes";
 import { conformal } from "./conformal";
 import { even } from "./even";
@@ -18,6 +18,7 @@ export interface SpreadRequest {
   size: string;
   gauge: Gauge;
   wrist?: [number, number];
+  backNeck: BackNeck;
   positions: Float32Array;
 }
 
@@ -33,10 +34,10 @@ const scope = self as unknown as {
 };
 
 scope.onmessage = (e: MessageEvent<SpreadRequest>) => {
-  const { id, kind, construction, size, gauge, wrist, positions } = e.data;
-  const garment = knit(construction, sizeById(size), gauge, { wrist });
+  const { id, kind, construction, size, gauge, wrist, backNeck, positions } = e.data;
+  const garment = knit(construction, sizeById(size), gauge, { wrist, backNeck });
   const onProgress = (progress: number) => scope.postMessage({ id, progress });
-  const coarse = gauge.stitches > COARSE.stitches + 4 ? knit(construction, sizeById(size), COARSE, { wrist }) : undefined;
+  const coarse = gauge.stitches > COARSE.stitches + 4 ? knit(construction, sizeById(size), COARSE, { wrist, backNeck }) : undefined;
   // Each sleeve cut down its underarm: folded there, or not, on the page (see fold.ts), which takes no time.
   const directions = kind === "conformal"
     ? conformal(garment, { positions, onProgress, coarse }).directions

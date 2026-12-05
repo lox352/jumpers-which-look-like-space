@@ -22,8 +22,8 @@ const load = (key: string) => {
 
 describe("settled shapes", () => {
   it.each(Object.entries(index))("%s fits its knitting and stays outside the body", (key, entry) => {
-    const [construction, size] = key.split("-");
-    const g = knit(construction as Construction, sizeById(size), undefined, { wrist: entry.wrist });
+    const [construction, size, level] = key.split("-");
+    const g = knit(construction as Construction, sizeById(size), undefined, { wrist: entry.wrist, backNeck: level ? "level" : "raised" });
     expect(g.count).toBe(entry.stitches);
     expect(load(key).length).toBe(g.count * 3);
     expect(entry.inside).toBeLessThan(0.01);
@@ -31,7 +31,7 @@ describe("settled shapes", () => {
 
   it("hangs a jumper on its shoulders, neck centred, hem below the waist", () => {
     if (!index["round-106"]) return;
-    const g = knit("round", sizeById("106"), undefined, { wrist: index["round-106"].wrist });
+    const g = knit("round", sizeById("106"), undefined, { wrist: index["round-106"].wrist, backNeck: "raised" });
     const p = load("round-106");
     const mean = (piece: number, k: number) => {
       let s = 0, n = 0;
@@ -54,7 +54,7 @@ describe("settled shapes", () => {
 
   it("leaves the stars to the sleeve where the side of the body lies under it", () => {
     if (!index["round-106"]) return;
-    const g = knit("round", sizeById("106"), undefined, { wrist: index["round-106"].wrist });
+    const g = knit("round", sizeById("106"), undefined, { wrist: index["round-106"].wrist, backNeck: "raised" });
     const p = load("round-106");
     const shows = outermost(g, p, radial(g, p));
     let sideHidden = 0, side = 0, frontHidden = 0, front = 0, sleeveHidden = 0;
@@ -76,10 +76,10 @@ describe("settled shapes", () => {
       const key = `${construction}-106`;
       if (!index[key]) return;
       const wrist = index[key].wrist;
-      const g = knit(construction, sizeById("106"), undefined, { wrist });
+      const g = knit(construction, sizeById("106"), undefined, { wrist, backNeck: "raised" });
       const p = load(key);
       for (const gauge of [undefined, { stitches: 16, rows: 18 }, { stitches: 36, rows: 44 }]) {
-        const t = gauge ? knit(construction, sizeById("106"), gauge, { wrist }) : g;
+        const t = gauge ? knit(construction, sizeById("106"), gauge, { wrist, backNeck: "raised" }) : g;
         const worst = Object.entries(gaps(t, gauge ? transferShape(t, g, p) : p)).filter(([, v]) => v.worst > 2.5);
         expect(worst, `${gauge ? `${gauge.stitches}x${gauge.rows}` : "as settled"}`).toEqual([]);
       }

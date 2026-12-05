@@ -58,7 +58,7 @@ export function Designer({ initial, projects, onHome, onStarted }: Props) {
   const [showBody, setShowBody] = useState(true);
 
   // The knitting, and where it lies on a body.
-  const { entry, standard, garment, positions, isSettled, shapeKnown, mannequin } = useBody(design.construction, design.size, design.gauge);
+  const { entry, standard, garment, positions, isSettled, shapeKnown, mannequin } = useBody(design.construction, design.size, design.gauge, design.backNeck);
 
   const stitchFrames = useMemo(() => (garment && positions ? frames(garment, positions) : undefined), [garment, positions]);
 
@@ -86,10 +86,10 @@ export function Designer({ initial, projects, onHome, onStarted }: Props) {
       }
     };
     w.addEventListener("message", listen);
-    const request: SpreadRequest = { id, kind: spreadKind, construction: design.construction, size: design.size, gauge: design.gauge, wrist: entry?.wrist, positions: positions.slice() };
+    const request: SpreadRequest = { id, kind: spreadKind, construction: design.construction, size: design.size, gauge: design.gauge, wrist: entry?.wrist, backNeck: design.backNeck, positions: positions.slice() };
     w.postMessage(request, [request.positions.buffer]);
     return () => w.removeEventListener("message", listen);
-  }, [spreadKind, garment, positions, design.construction, design.size, design.gauge, entry, spread]);
+  }, [spreadKind, garment, positions, design.construction, design.size, design.gauge, design.backNeck, entry, spread]);
   useEffect(() => () => worker.current?.terminate(), []);
 
   const projection = useMemo(() => {

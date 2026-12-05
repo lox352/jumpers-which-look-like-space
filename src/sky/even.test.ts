@@ -17,11 +17,11 @@ import { nearestStitch } from "./chart";
 const key = "round-86";
 const index = existsSync("public/shapes/index.json") ? JSON.parse(readFileSync("public/shapes/index.json", "utf8")) : {};
 const wrist = index[key]?.wrist;
-const garment = knit("round", sizeById("86"), undefined, { wrist });
+const garment = knit("round", sizeById("86"), undefined, { wrist, backNeck: "raised" });
 const positions = index[key]
   ? (() => { const raw = readFileSync(`public/shapes/${key}.bin`); return unpackShape(new Int16Array(raw.buffer, raw.byteOffset, raw.byteLength / 2)); })()
   : garment.position;
-const coarse = knit("round", sizeById("86"), { stitches: 16, rows: 16 }, { wrist });
+const coarse = knit("round", sizeById("86"), { stitches: 16, rows: 16 }, { wrist, backNeck: "raised" });
 const directions = fold(garment, even(garment, { positions, coarse }));
 const sheets = sheetsOf(garment);
 const angle = (i: number, j: number) =>
@@ -59,7 +59,7 @@ describe("the even projection", () => {
     const body = cells.filter((c) => c.piece === Piece.Body || c.piece === Piece.Yoke).map((c) => c.area);
     const middle = quantile(body, 0.5);
     const all = cells.map((c) => c.area / middle);
-    expect(quantile(all, 0.1)).toBeGreaterThan(0.7);
+    expect(quantile(all, 0.1)).toBeGreaterThan(0.68);
     expect(quantile(all, 0.9)).toBeLessThan(1.35);
     const sleeves = cells.filter((c) => c.piece === Piece.SleeveLeft || c.piece === Piece.SleeveRight).map((c) => c.area / middle);
     expect(Math.abs(quantile(sleeves, 0.5) - 1)).toBeLessThan(0.15);

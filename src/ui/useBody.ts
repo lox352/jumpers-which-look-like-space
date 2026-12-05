@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Mannequin, ShapeEntry, loadMannequin, loadShape, loadShapeIndex } from "../assets";
-import { Construction, knit } from "../garment/garment";
+import { BackNeck, Construction, knit } from "../garment/garment";
 import { Gauge, defaultGauge, sizeById } from "../garment/sizes";
 import { transferShape } from "../garment/transfer";
 
@@ -9,21 +9,22 @@ import { transferShape } from "../garment/transfer";
  * its yoke and size at the standard tension, carried over to its own if
  * another (see transfer.ts). Shared by the designer and a jumper's pages.
  */
-export function useBody(construction: Construction, sizeId: string, gauge: Gauge) {
+export function useBody(construction: Construction, sizeId: string, gauge: Gauge, backNeck: BackNeck) {
   const [shapeIndex, setShapeIndex] = useState<Record<string, ShapeEntry>>();
   useEffect(() => { loadShapeIndex().then(setShapeIndex); }, []);
-  const key = `${construction}-${sizeId}`;
+  // A level neck's shapes are its own: see scripts/settle.ts.
+  const key = `${construction}-${sizeId}${backNeck === "level" ? "-level" : ""}`;
   const entry = shapeIndex?.[key];
   const { stitches, rows } = gauge;
   const standard = stitches === defaultGauge.stitches && rows === defaultGauge.rows;
   // The jumper at the standard tension, which is the one settled on a body; and at this one, if another.
   const reference = useMemo(
-    () => (shapeIndex ? knit(construction, sizeById(sizeId), defaultGauge, { wrist: entry?.wrist }) : undefined),
-    [shapeIndex, construction, sizeId, entry],
+    () => (shapeIndex ? knit(construction, sizeById(sizeId), defaultGauge, { wrist: entry?.wrist, backNeck }) : undefined),
+    [shapeIndex, construction, sizeId, entry, backNeck],
   );
   const garment = useMemo(
-    () => (standard ? reference : shapeIndex ? knit(construction, sizeById(sizeId), { stitches, rows }, { wrist: entry?.wrist }) : undefined),
-    [standard, reference, shapeIndex, construction, sizeId, stitches, rows, entry],
+    () => (standard ? reference : shapeIndex ? knit(construction, sizeById(sizeId), { stitches, rows }, { wrist: entry?.wrist, backNeck }) : undefined),
+    [standard, reference, shapeIndex, construction, sizeId, stitches, rows, entry, backNeck],
   );
   // The settled shape, once asked for: positions if there is one, none if not.
   const [settled, setSettled] = useState<{ key: string; positions?: Float32Array }>();
