@@ -130,6 +130,13 @@ interface ChartProps {
   layout?: ChartLayout;
   /** The stitch markers on the needles, each a line up the chart: see reading/view. */
   markers?: MarkerLine[];
+  /**
+   * Where it opens, looked over before the knitting has got into it: a view
+   * begun part way up its chart, as a sweater's knitted from the bottom up
+   * is over the pieces joined into it, opens where it begins rather than at
+   * its foot.
+   */
+  startAt?: number;
 }
 
 /**
@@ -167,6 +174,7 @@ const Chart: React.FC<ChartProps> = ({
   holdRegions,
   layout: given,
   markers,
+  startAt,
 }) => {
   const [picked, setPicked] = useState<number>();
   const makeOneLean = stitchNotes?.m1?.lean;
@@ -307,7 +315,8 @@ const Chart: React.FC<ChartProps> = ({
    */
   const holding = useMemo(() => {
     const next = stitches[progress + 1];
-    const held = next?.type === "hold" ? worksInto(next)[0] : undefined;
+    // And a held stitch to graft: the first of the pair, the one the run of them is at.
+    const held = next?.type === "hold" || next?.type === "graft" ? worksInto(next)[0] : undefined;
     return held !== undefined && layout.cells.has(held) ? held : undefined;
   }, [layout, progress, stitches]);
   /*
@@ -413,7 +422,9 @@ const Chart: React.FC<ChartProps> = ({
    * round a little up from the foot. Coming back to the chart is coming back
    * to your place in it, not to the cast-on, however far up you are.
    */
-  const openAt = nextId === undefined && !onPick && progress > 0 && layout.cells.has(here) ? here : undefined;
+  const openAt = nextId === undefined && !onPick
+    ? progress > 0 && layout.cells.has(here) ? here : startAt !== undefined && layout.cells.has(startAt) ? startAt : undefined
+    : undefined;
   useEffect(() => {
     const scroller = scrollRef.current;
     if (!scroller || opened.current) return;

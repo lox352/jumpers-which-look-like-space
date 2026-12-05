@@ -33,7 +33,21 @@ export interface ChartLayout {
   columns: number;
   /** The row each round is drawn in, by its place among the chart's rounds from 0: see chartRows. */
   roundRows: number[];
+  /**
+   * What the knitting numbers each round, by its place from 0, where that is
+   * not its row: from the bottom up, each piece counts its own rounds. See
+   * upRows.
+   */
+  numbers?: number[];
+  /**
+   * What the margin numbers each row, by the row, where that is not the row
+   * itself: the number of the last round knitted in it. See rowNames.
+   */
+  names?: number[];
 }
+
+/** What a chart's margin numbers a row: its name, where it has one, or the row itself. */
+export const rowName = (layout: Pick<ChartLayout, "names">, row: number): number => layout.names?.[row] ?? row;
 
 /**
  * The row of the chart each round is drawn in, by its place among the
@@ -54,6 +68,39 @@ export const chartRows = (roundPieces: string[]): number[] => {
     row = yokeCount > 0 && index >= yokeCount && piece !== roundPieces[index - 1] ? yokeCount + 1 : row + 1;
     return row;
   });
+};
+
+/**
+ * What each round is numbered knitted from the bottom up, by its place from
+ * 0. Each piece counts its own rounds from its cast-on - a sleeve's first
+ * round is round 1, and so is the body's - and the yoke, the last, counts on
+ * from the body's, the piece the round that joins them all is knitted on
+ * from, as the body counts on from the yoke's from the top down: "Yoke,
+ * round 121" straight after "Body, round 120".
+ */
+export const upRows = (roundPieces: string[]): number[] => {
+  const last = roundPieces[roundPieces.length - 1];
+  const count = new Map<string, number>();
+  return roundPieces.map((piece, index) => {
+    if (!count.has(piece) && piece === last && index > 0) count.set(piece, count.get(roundPieces[index - 1]) ?? 0);
+    const n = (count.get(piece) ?? 0) + 1;
+    count.set(piece, n);
+    return n;
+  });
+};
+
+/**
+ * What the margin numbers each of a chart's rows, by the row: the number of
+ * the last round knitted in it. Where the body's round and the sleeves' share
+ * a row, the body's, which the yoke counts on from; where a sleeve's alone is
+ * in it, the sleeve's.
+ */
+export const rowNames = (cells: Map<number, Cell>, numbers: readonly number[], rows: number): number[] => {
+  const last = new Int32Array(rows + 1).fill(-1);
+  cells.forEach((cell) => {
+    if (cell.row >= 1 && cell.row <= rows) last[cell.row] = Math.max(last[cell.row], cell.round - 1);
+  });
+  return Array.from(last, (round, row) => (round >= 0 ? (numbers[round] ?? row) : row));
 };
 
 /**
@@ -571,6 +618,147 @@ export const layOutSweater = (
   }
 
   return { cells, rows, columns, roundRows };
+};
+
+/**
+ * Lay a sweater knitted from the bottom up out as one chart: the yoke, and
+ * under it the body and both sleeves side by side, each under the part of the
+ * yoke knitted out of it.
+ *
+ * It is the sweater from the top down turned over, as its knitting is. The
+ * yoke is laid out as a piece of its own from the round that joins the rest
+ * into it, its widest, up to the neck; see layOut. Each piece joined into it
+ * stands under the stitches that round knitted into its last, and goes down
+ * from there, every stitch under the stitch worked into it, to its cast-on:
+ * a column is still a column of the knitting, from a cuff to the neck. A
+ * sleeve's make-ones begin their columns part way up it, the staircase a
+ * printed sleeve chart shows either side of the underarm.
+ *
+ * What the yoke knits nothing into are the underarms: the stitches at the top
+ * of the body and of each sleeve put on hold in the joining round and grafted
+ * to each other. They are given columns of their own, let in beside the
+ * stitches they are worked next to, as the top down lets in the stitches the
+ * body casts on there and the sleeve picks up - and like those, their columns
+ * are empty all the way up the yoke. Each is let in after the stitches it
+ * comes after round its piece, where it has any, so the chart goes as the
+ * joining round does: across the back, the body's underarm put on hold, the
+ * sleeve's held underarm passed by, and across the top of the sleeve.
+ *
+ * The pieces end in the row under the joining round, so they begin in
+ * different rows: the longest at the bottom of the chart, and a shorter one
+ * as far up as it is shorter. A row is numbered for the last round knitted
+ * in it, each piece counting its own; see upRows and rowNames.
+ */
+export const layOutUp = (
+  stitches: Stitch[],
+  rounds: number[][],
+  /** Whether each is a round or a short row, and from which side: see Needles.row. */
+  kinds: SeamKind[] = [],
+  /** The piece each round belongs to, the pieces in the order they are knitted, the yoke last. */
+  roundPieces: string[] = [],
+): ChartLayout => {
+  const yokePiece = roundPieces[roundPieces.length - 1];
+  let yokeFrom = roundPieces.length;
+  while (yokeFrom > 0 && roundPieces[yokeFrom - 1] === yokePiece) yokeFrom--;
+  if (yokeFrom <= 0 || yokeFrom >= rounds.length) return layOut(stitches, rounds, kinds);
+  const yoke = layOut(stitches, rounds.slice(yokeFrom), kinds.slice(yokeFrom));
+  const byId = indexOf(stitches, rounds);
+  // The stitch of the joining round knitted into each stitch it joins.
+  const childOf = new Map<number, number>();
+  for (const id of rounds[yokeFrom]) {
+    const stitch = byId.get(id);
+    if (stitch) for (const below of worksInto(stitch)) childOf.set(below, id);
+  }
+
+  // The pieces joined into the yoke, each a run of rounds.
+  const pieces: { piece: string; indices: number[] }[] = [];
+  for (let index = 0; index < yokeFrom; index++) {
+    const last = pieces[pieces.length - 1];
+    if (last?.piece === roundPieces[index]) last.indices.push(index);
+    else pieces.push({ piece: roundPieces[index], indices: [index] });
+  }
+
+  // Where the underarms go: as the top down lets its underarms in (see layOutSweater), by each piece's last round.
+  const gaps = new Map<number, { after: number[][]; before: number[][] }>();
+  const letIn = (gap: number, side: "after" | "before", ids: number[]) => {
+    const at = gaps.get(gap) ?? { after: [], before: [] };
+    at[side].push(ids);
+    gaps.set(gap, at);
+  };
+  for (const { indices } of pieces) {
+    let waiting: number[] = [];
+    let previous: number | undefined;
+    for (const id of rounds[indices[indices.length - 1]]) {
+      const child = childOf.get(id);
+      const column = child === undefined ? undefined : yoke.cells.get(child)?.column;
+      if (column === undefined) {
+        waiting.push(id);
+        continue;
+      }
+      // After the stitches it follows round the piece; at the start of its round, before those it goes on to.
+      if (waiting.length > 0) letIn(previous === undefined ? Math.round(column) - 0.5 : Math.round(previous) + 0.5, previous === undefined ? "before" : "after", waiting);
+      waiting = [];
+      previous = column;
+    }
+    if (waiting.length > 0) letIn(Math.round(previous ?? yoke.columns) + 0.5, "after", waiting);
+  }
+
+  // The yoke's columns, renumbered with the new ones in among them.
+  let columns = 0;
+  const moved = new Map<number, number>();
+  const madeAt = new Map<number, number>();
+  const fill = (gap: number) => {
+    const at = gaps.get(gap);
+    if (!at) return;
+    for (const ids of [...at.after, ...at.before]) for (const id of ids) madeAt.set(id, ++columns);
+  };
+  for (let column = 1; column <= yoke.columns; column++) {
+    fill(column - 0.5);
+    moved.set(column, ++columns);
+  }
+  fill(yoke.columns + 0.5);
+  const shift = (column: number) => {
+    const whole = Math.min(Math.max(Math.floor(column), 1), yoke.columns);
+    return (moved.get(whole) ?? whole) + (column - Math.floor(column));
+  };
+
+  // The joining round's row: over the longest piece's last round.
+  const joining = Math.max(...pieces.map(({ indices }) => indices.length)) + 1;
+  const cells = new Map<number, Cell>();
+  yoke.cells.forEach((cell, id) =>
+    cells.set(id, { ...cell, row: cell.row + joining - 1, round: cell.round + yokeFrom, column: shift(cell.column) }),
+  );
+  const roundRows: number[] = [];
+  yoke.roundRows.forEach((row, k) => (roundRows[yokeFrom + k] = row + joining - 1));
+
+  for (const { piece, indices } of pieces) {
+    const column = new Map<number, number>();
+    for (const id of rounds[indices[indices.length - 1]]) {
+      const child = childOf.get(id);
+      const over = child === undefined ? undefined : cells.get(child)?.column;
+      const at = over ?? madeAt.get(id);
+      if (at !== undefined) column.set(id, at);
+    }
+    // Down the piece, each stitch under what was worked into it; a make-one's column begins over nothing.
+    for (let k = indices.length - 2; k >= 0; k--) {
+      for (const family of familiesOf(rounds[indices[k + 1]], byId, true)) {
+        const above = columnsOf(family.above, column);
+        const lean = leanOf(family, byId);
+        if (above.length > 0) place(family.below, pick(above, columns, lean), lean, column);
+      }
+    }
+    indices.forEach((index, k) => {
+      const row = joining - indices.length + k;
+      roundRows[index] = row;
+      rounds[index].forEach((id, position) =>
+        cells.set(id, { row, round: index + 1, column: column.get(id) ?? position + 1, index: position + 1, piece }),
+      );
+    });
+  }
+
+  const rows = joining - 1 + yoke.rows;
+  const numbers = upRows(roundPieces);
+  return { cells, rows, columns, roundRows, numbers, names: rowNames(cells, numbers, rows) };
 };
 
 /**

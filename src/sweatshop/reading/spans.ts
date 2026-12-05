@@ -23,9 +23,13 @@ import { isFabric, isStep, secondLoop, worksInto } from "../pattern/Stitch";
  *   holder, as a run of knits is a stitch for each. Said as one - "put 80
  *   stitches on hold" - and done as one: a holder half filled is nowhere a
  *   pattern stops.
+ * - Stitches grafted: a step for each pair, one after another off the same
+ *   holders. Said as one - "graft the 12 stitches" - and done as one: an
+ *   underarm half grafted is no more a place to stop than a holder half
+ *   filled.
  */
 export interface Span {
-  type: "kfb" | "turn" | "hold";
+  type: "kfb" | "turn" | "hold" | "graft";
   /** The first stitch or step, and one past the last. */
   start: number;
   end: number;
@@ -50,10 +54,10 @@ export const spansOf = (stitches: Stitch[]): Span[] => {
       spans.push({ type: "kfb", start: stitch.id - 1, end: stitch.id + 1, said: "one", done: "one" });
       continue;
     }
-    if (stitch.type === "hold") {
+    if (stitch.type === "hold" || stitch.type === "graft") {
       const last = spans[spans.length - 1];
-      if (last?.type === "hold" && last.end === stitch.id && stitches[stitch.id - 1].holder === stitch.holder) last.end++;
-      else spans.push({ type: "hold", start: stitch.id, end: stitch.id + 1, said: "one", done: "one" });
+      if (last?.type === stitch.type && last.end === stitch.id && stitches[stitch.id - 1].holder === stitch.holder) last.end++;
+      else spans.push({ type: stitch.type, start: stitch.id, end: stitch.id + 1, said: "one", done: "one" });
       continue;
     }
     if (stitch.type === "turn") {
@@ -95,7 +99,8 @@ export const doneWith = (stitches: Stitch[], id: number): Span | undefined => {
 /**
  * What is still to go on hold at the hold step `id`: how many stitches, and
  * the last step of its run. A step is a stitch, but for one in an edition
- * frozen when a single step held a whole run, which says how many.
+ * frozen when a single step held a whole run, which says how many. The same
+ * of a graft: how many pairs are still to graft, and its last step.
  */
 export const holdFrom = (stitches: Stitch[], id: number): { count: number; last: number } => {
   const end = doneWith(stitches, id)?.end ?? id + 1;

@@ -1,6 +1,6 @@
 import { isFabric, isStep, worksInto } from "../pattern/Stitch";
 import type { SweaterStitches } from "../pattern/knitted";
-import { type Cell, type ChartLayout, chartRows } from "./layout";
+import { type Cell, type ChartLayout, chartRows, upRows } from "./layout";
 import { markerRoutes, markersPassed } from "./marker-routes";
 import type { RoundKind } from "../pattern/rounds";
 
@@ -29,7 +29,7 @@ export interface View {
   /** The piece each belongs to: the piece of its last stitch. */
   pieces: string[];
   kinds: RoundKind[];
-  /** The row of the chart each round is in, which is what the knitting numbers it. */
+  /** What the knitting numbers each round: the row of the chart it is in - or from the bottom up, its place in its piece (see upRows). */
   rows: number[];
   /** The chart, turned and cut again: each round's row, each stitch's cell. Laid out only once asked for. */
   readonly layout: ChartLayout;
@@ -177,7 +177,7 @@ export const viewFor = (built: SweaterStitches, layoutOf: () => ChartLayout, beg
       labels: knitting.rounds.map((round) => labelOf.get(round[0]) ?? ""),
       pieces: knitting.roundPieces,
       kinds: knitting.roundKinds.map(kindOf),
-      rows: chartRows(knitting.roundPieces),
+      rows: (built.bottomUp ? upRows : chartRows)(knitting.roundPieces),
       get layout() {
         return layoutOf();
       },

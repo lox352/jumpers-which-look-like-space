@@ -336,14 +336,19 @@ export const pairedWithKfb = (stitches: Stitch[], index: number): boolean =>
 
 /**
  * Whether a cast-on stitch is cast on part way round - an underarm, in the
- * place of stitches put on hold - rather than among the knitting's very first
- * stitches, the neck's: what comes before it is something other than more
- * cast-on stitches back to the start.
+ * place of stitches put on hold - rather than to begin a piece: the neck,
+ * the knitting's very first stitches, or from the bottom up each cuff and
+ * the hem, the first of their pieces. Before the cast-on, past any steps -
+ * stitches put on hold, a marker - is the last stitch knitted: part way
+ * round, its own piece's; beginning one, another piece's, or none at all.
  */
 export const castOnPartWay = (id: number, stitchAt: (id: number) => Stitch | undefined): boolean => {
+  const piece = stitchAt(id)?.piece;
   let at = id - 1;
   while (at > 0 && stitchAt(at)?.type === "castOn") at--;
-  return at > 0;
+  for (let step = stitchAt(at); at > 0 && step && isStep(step); step = stitchAt(at)) at--;
+  const before = stitchAt(at);
+  return at > 0 && (!before || piece === undefined || before.piece === piece);
 };
 
 /** A stitch's place in the key, read as worked or as seen from a side. */

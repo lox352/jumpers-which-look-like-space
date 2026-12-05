@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Garment } from "../garment/garment";
-import { PROJECTIONS, YOKES, defaultName, skyWords } from "./words";
+import { DIRECTIONS, PROJECTIONS, YOKES, defaultName, skyWords } from "./words";
 import { Design } from "../state";
 
 /*
@@ -43,6 +43,7 @@ export function StartSheet({ design, garment, beads, ready, progress, error, onS
         </label>
         <dl className="facts">
           <div><dt>Yoke</dt><dd>{yoke}</dd></div>
+          <div><dt>Knitted</dt><dd>{DIRECTIONS.find((d) => d.id === design.direction)!.name}</dd></div>
           <div><dt>Chest</dt><dd>{garment.size.chestCm}cm</dd></div>
           <div><dt>Tension</dt><dd>{garment.gauge.stitches} sts, {garment.gauge.rows} rounds to 10cm</dd></div>
           <div><dt>Sky</dt><dd>{skyWords(design)}</dd></div>

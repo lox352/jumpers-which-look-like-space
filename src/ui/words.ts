@@ -1,5 +1,5 @@
 import { Construction, Garment } from "../garment/garment";
-import { PIECE_NAMES, roundNumber } from "../pattern/instructions";
+import { roundWhere } from "../pattern/sweatshop";
 import { Design } from "../state";
 import { presets } from "../sky/rotation";
 
@@ -15,6 +15,19 @@ export const PROJECTIONS = [
   { id: "radial" as const, name: "From the chest", note: "Each stitch shows the sky in its direction from the middle of the chest, as if the wearer stood in it." },
   { id: "even" as const, name: "Evenly spread", note: "Equal areas of knitting, as it hangs, hold equal areas of sky, as nearly as they can while each patch keeps its shape. Each sleeve shows the sky beside it, carried on from the side of the body, so a star near the side can be on the body and the sleeve." },
   { id: "conformal" as const, name: "Conformal", note: "The knitting laid onto the sky keeping its shapes as it hangs, so a constellation looks as it does in the sky, only larger or smaller. Each round is close to a line of latitude, as on a hat. Each sleeve shows the sky beside it, carried on from the side of the body at the same scale, so a star near the side can be on the body and the sleeve." },
+];
+
+export const DIRECTIONS = [
+  {
+    id: "down" as const,
+    name: "From the top down",
+    note: "Cast on at the neck and knitted down in one piece: the yoke, then the body to the hem, then each sleeve picked up round its armhole and knitted to the cuff. It can be tried on as it grows.",
+  },
+  {
+    id: "up" as const,
+    name: "From the bottom up",
+    note: "Each sleeve knitted from its cuff and the body from its hem, then all three joined onto one needle and the yoke knitted up to the neck; the underarms are grafted shut at the end. The same jumper, stitch for stitch, its stitches' Vs pointing down rather than up.",
+  },
 ];
 
 export const SLEEVES = [
@@ -35,12 +48,11 @@ export const skyWords = (d: Design) => {
 export const defaultName = (d: Design, chestCm: number) =>
   d.source?.label ? `The sky over ${d.source.label.split(",")[0]}` : `${YOKES.find((y) => y.id === d.construction)!.name} yoke, ${chestCm}cm`;
 
-/** Where the knitting has got to, in words. */
+/** Where the knitting has got to, in words: the round of the next stitch, as the chart names it. */
 export const whereWords = (g: Garment, progress: number) => {
   if (progress <= 0) return "Not started";
   if (progress >= g.count) return "Knitted";
-  const r = g.rounds[g.round[progress]];
-  return `${PIECE_NAMES[r.piece]}, round ${roundNumber(g, g.round[progress])}`;
+  return roundWhere(g, progress) ?? "Started";
 };
 
 /** How much is knitted, as a percentage: to a tenth while it is under ten. */

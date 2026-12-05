@@ -1,5 +1,5 @@
 import React from "react";
-import type { ChartLayout } from "../../reading/layout";
+import { type ChartLayout, rowName } from "../../reading/layout";
 import type { Hold, Join, NeedleChange, Turn } from "./chart-marks";
 import type { HoldRegion } from "../../reading/holds";
 import type { MarkerLine } from "../../reading/view";
@@ -36,6 +36,8 @@ const ChartNotes: React.FC<{
     const round = layout.cells.get(id)?.round;
     return round === undefined ? "" : names?.[round - 1] ?? `round ${round}`;
   };
+  // A row as the margin numbers it: see rowName.
+  const row = (at: number) => rowName(layout, at);
   return (
     <ul className="chart-notes visually-hidden" aria-label="Marked on the chart">
       {join && <li data-note="join">Joined in the round after {names?.[join.after - 1] ?? `round ${join.after}`}.</li>}
@@ -46,7 +48,7 @@ const ChartNotes: React.FC<{
       ))}
       {holds.map((hold) => (
         <li key={`hold-${hold.before}`} data-note="hold">
-          {`The ${hold.label.toLowerCase()}'s ${hold.count} stitches go on hold in ${roundName(hold.before)}.`}
+          {`${hold.count} stitches go on hold for the ${hold.label.toLowerCase()} in ${roundName(hold.before)}.`}
         </li>
       ))}
       {turns.map((turn) => (
@@ -56,22 +58,22 @@ const ChartNotes: React.FC<{
       ))}
       {onHold.map((region) => (
         <li key={`on-hold-${region.heldAt}`} data-note="on-hold">
-          {`On hold, crosshatched: the ${(pieces?.find((piece) => piece.id === region.holder)?.label ?? region.holder).toLowerCase()}'s stitches, and everything to be knitted from them.`}
+          {`On hold, crosshatched: the stitches held for the ${(pieces?.find((piece) => piece.id === region.holder)?.label ?? region.holder).toLowerCase()}, and everything to be knitted from them.`}
         </li>
       ))}
       {markers.map((line) => (
         <li key={`marker-${line.marker}-${line.from}`} data-note="marker">
-          {`A marker for ${line.marker} runs up the chart from row ${line.from} to row ${line.to}.`}
+          {`A marker for ${line.marker} runs up the chart from row ${row(line.from)} to row ${row(line.to)}.`}
         </li>
       ))}
       {breaks.map((one) => (
         <li key={`break-${one.right}-${one.from}`} data-note="break">
-          {`Torn apart ${one.from === one.to ? `in row ${one.from}` : `from row ${one.from} to row ${one.to}`}: the ${one.between} stitches knitted between the stitches either side are not on this chart.`}
+          {`Torn apart ${one.from === one.to ? `in row ${row(one.from)}` : `from row ${row(one.from)} to row ${row(one.to)}`}: the ${one.between} stitches knitted between the stitches either side are not on this chart.`}
         </li>
       ))}
       {hatch.map(([from, to]) => (
         <li key={`hatch-${from}`} data-note="hatch">
-          {from === to ? `Row ${from} is hatched` : `Rows ${from} to ${to} are hatched`}: worked with the other side towards you.
+          {from === to ? `Row ${row(from)} is hatched` : `Rows ${row(from)} to ${row(to)} are hatched`}: worked with the other side towards you.
         </li>
       ))}
     </ul>

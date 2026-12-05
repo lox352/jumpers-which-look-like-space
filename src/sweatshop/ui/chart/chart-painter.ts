@@ -3,6 +3,7 @@ import { rowsWithin } from "./column-window";
 import { tear } from "./breaks";
 import { type Palette, inkOn, yarnFor } from "../../reading/palette";
 import type { MarkerLine, MarkerRow } from "../../reading/view";
+import { rowName } from "../../reading/layout";
 
 /**
  * The chart painted a piece at a time, onto a canvas.
@@ -247,11 +248,12 @@ export const roundNumbers = (
 ): number[] => {
   const every = cell * emphasis >= numberSpacing ? 0 : ([10, 25, 50, 100, 250].find((n) => n * cell >= numberSpacing) ?? 500);
   const rows: number[] = [];
+  const name = (row: number) => rowName(scene.layout, row);
   if (every) {
-    for (let row = Math.ceil(firstRow / every) * every; row <= lastRow; row += every) if (height[row] > 0) rows.push(row);
+    for (let row = firstRow; row <= lastRow; row++) if (name(row) % every === 0 && height[row] > 0) rows.push(row);
     return rows;
   }
-  for (const row of clearOfEachOther(scene.numbered, (row) => top[row], height, numberSize(cell))) {
+  for (const row of clearOfEachOther(scene.numbered, name, (row) => top[row], height, numberSize(cell))) {
     if (row >= firstRow && row <= lastRow && height[row] >= cell * markable) rows.push(row);
   }
   return rows;
@@ -264,10 +266,16 @@ export const roundNumbers = (
  * then every fifth, each left out where it would run into one kept already.
  * Worked out over the whole chart, so that every tile keeps the same.
  */
-const clearOfEachOther = (rows: number[], top: (row: number) => number, height: Float64Array, size: number): number[] => {
+const clearOfEachOther = (
+  rows: number[],
+  name: (row: number) => number,
+  top: (row: number) => number,
+  height: Float64Array,
+  size: number,
+): number[] => {
   const kept: number[] = [];
   const at: number[] = [];
-  const order = [...rows.filter((row) => row % emphasis !== 0), ...rows.filter((row) => row % emphasis === 0)];
+  const order = [...rows.filter((row) => name(row) % emphasis !== 0), ...rows.filter((row) => name(row) % emphasis === 0)];
   for (const row of order) {
     if (height[row] <= 0) continue;
     const y = top(row) + height[row] / 2;
@@ -439,7 +447,7 @@ export const paintRegion = (ctx: Ctx2D, region: Region, scene: ChartScene, state
     if (y < region.y - 1 || y > region.y + region.height + 1) continue;
     const up = aboveOf(row);
     const both = merged([...runsIn(scene, state, spanOf(row)), ...runsIn(scene, state, spanOf(up))]);
-    const fifth = row > 0 && row % emphasis === 0 && up === row + 1;
+    const fifth = row > 0 && rowName(layout, row) % emphasis === 0 && up === row + 1;
     if (cell < (fifth ? ruled : detailed)) continue;
     for (const [x0, x1] of both) across(fifth ? heavy : light, x0, x1, y);
   }
@@ -1003,7 +1011,7 @@ export const paintRegion = (ctx: Ctx2D, region: Region, scene: ChartScene, state
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     for (const row of roundNumbers(scene, cell, state.top, height, firstRow, lastRow)) {
-      ctx.fillText(String(row), numbersAt, top(row) + height[row] / 2);
+      ctx.fillText(String(rowName(scene.layout, row)), numbersAt, top(row) + height[row] / 2);
     }
   }
 

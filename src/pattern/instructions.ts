@@ -43,9 +43,6 @@ const YARNS: (Yarn & { from: number })[] = [
 
 export const yarnFor = (gauge: Gauge): Yarn => YARNS.find((y) => gauge.stitches >= y.from)!;
 
-/** Each round's number within its piece, from 1. */
-export const roundNumber = (g: Garment, round: number) => g.rounds[round].index + 1;
-
 /** The stitches of the yoke's last round that the body skips: the sleeves', put on hold. */
 const heldBefore = (g: Garment, round: number): Map<number, number> => {
   const r = g.rounds[round];

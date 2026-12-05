@@ -26,7 +26,7 @@ function JumperCard({ project, children }: { project: Project; children?: React.
       <div className="jumper-swatch" aria-hidden="true" style={{ background: `linear-gradient(160deg, ${design.night} 0 46%, ${design.milky} 46% 60%, ${design.night} 60%)` }} />
       <div className="jumper-card-text">
         <h2>{project.name}</h2>
-        <p className="quiet">{yoke} yoke, chest {sizeById(design.size).chestCm}cm · {skyWords(design)}</p>
+        <p className="quiet">{yoke} yoke, chest {sizeById(design.size).chestCm}cm{design.direction === "up" ? ", from the bottom up" : ""} · {skyWords(design)}</p>
         <div className="progress-bar" aria-hidden="true"><span style={{ width: `${share(project)}%` }} /></div>
         <p className="jumper-at">
           <strong>{done ? "Knitted" : project.progress > 0 ? `${knittedShare(project.progress, project.count)} knitted` : "Not started"}</strong>

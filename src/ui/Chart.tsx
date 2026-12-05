@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Garment } from "../garment/garment";
 import { beadWords } from "../pattern/instructions";
-import { SWEATSHOP_PATTERN, STITCH_NOTES, SWEATSHOP_PIECES, knittingFor, inYarns } from "../pattern/sweatshop";
+import { knittingFor, inYarns } from "../pattern/sweatshop";
 import { BEAD_SIZES, BEAD_TONES, Bead } from "../sky/chart";
 import { Stretch } from "../sky/embroidery";
 import SweatShopChart from "../sweatshop/ui/chart/Chart";
@@ -9,7 +9,7 @@ import ViewTabs from "../sweatshop/ui/chart/ViewTabs";
 import { type ChartOverlay, defaultColours, laidOutPlaces, laidOutRows, paintRegion } from "../sweatshop/ui/chart/chart-painter";
 import { sceneFor } from "../sweatshop/ui/chart/view-scene";
 import { faceAfter, holdsIn, needleChangesIn } from "../sweatshop/ui/chart/chart-marks";
-import KnittingPanel from "../sweatshop/ui/components/KnittingPanel";
+import KnittingPanel, { type StepWords } from "../sweatshop/ui/components/KnittingPanel";
 import { KeySheet } from "../sweatshop/ui/components/KnitKey";
 import Button from "../sweatshop/ui/components/ui/Button";
 import { countedAt, viewChart } from "../sweatshop/reading/counted";
@@ -17,6 +17,8 @@ import { holdRegions as holdRegionsOf } from "../sweatshop/reading/holds";
 import { makeOnesAtMarkers } from "../sweatshop/reading/marker-routes";
 import { currentRun, positionOf, roundNames, roundWhats, totals, whereYouAre } from "../sweatshop/reading/progress";
 import { keyEntryAt } from "../sweatshop/reading/stitch-key";
+import { startOf } from "../sweatshop/reading/spans";
+import type { Stitch } from "../sweatshop/pattern/Stitch";
 import { type ChartView, chartViews, viewFollowedAt } from "../sweatshop/reading/views";
 import type { Palette } from "../sweatshop/reading/palette";
 import type { ChartLayout } from "../sweatshop/reading/layout";
@@ -160,13 +162,14 @@ export function Chart(props: Props) {
   const base = useMemo(() => knittingFor(g), [g]);
   const built = base.built;
   const stitches = useMemo(() => inYarns(base, yarn), [base, yarn]);
-  const { view: counted, index: countedIndex } = countedAt(SWEATSHOP_PATTERN as never, built, progress);
+  const { pattern, pieces, notes } = base;
+  const { view: counted, index: countedIndex } = countedAt(pattern as never, built, progress);
   const beadAt = useMemo(() => new Map(beads.map((b) => [b.stitch, b])), [beads]);
   // Each bead's stitch a run of its own: see RoundIndex.alone.
   const alone = useMemo(() => new Set(beads.map((b) => base.ids[b.stitch])), [beads, base]);
   const index = useMemo(() => ({ ...countedIndex, alone }), [countedIndex, alone]);
   const holdRegions = useMemo(() => holdRegionsOf(built.stitches, built.holds), [built]);
-  const views = useMemo(() => chartViews(built, SWEATSHOP_PIECES), [built]);
+  const views = useMemo(() => chartViews(built, pieces), [built, pieces]);
   const following = viewFollowedAt(views, built, progress);
 
   /*
@@ -185,6 +188,9 @@ export function Chart(props: Props) {
   const chosen = !knitting ? views.find((one) => one.id === chosenView) : undefined;
   const shownView = chosen && chosen.id !== tabOf(knittingIn) ? chosen : knittingIn;
   const chart = shownView ? viewChart(built, counted, shownView) : { layout: counted.layout, markers: counted.markers };
+  // From the bottom up, the yoke's view begins at the round joining the pieces, over all of them: it opens there.
+  const begun = shownView && built.bottomUp ? chart.layout.cells.get(shownView.begins) : undefined;
+  const startAt = begun && begun.row > 1 ? shownView!.begins : undefined;
   const nextView = useMemo(
     () => (knitting ? views.filter((one) => one.begins > progress).sort((a, b) => a.begins - b.begins)[0] : undefined),
     [knitting, views, progress],
@@ -197,7 +203,7 @@ export function Chart(props: Props) {
   const position = positionOf(stitches, progress, index);
   const run = currentRun(stitches, progress, index);
   const face = faceAfter([], progress);
-  const currentStitch = run ? keyEntryAt(stitches, run.startId, STITCH_NOTES)?.id : undefined;
+  const currentStitch = run ? keyEntryAt(stitches, run.startId, notes)?.id : undefined;
 
   /*
    * The view the knitting comes to next, laid out a moment ahead while it is
@@ -210,11 +216,11 @@ export function Chart(props: Props) {
     let timer = setTimeout(() => {
       const { layout, markers } = viewChart(built, counted, ahead);
       timer = setTimeout(() => {
-        sceneFor(layout, { stitches, rounds: counted.rounds, face, markers, names, pieces: SWEATSHOP_PIECES, holdRegions });
+        sceneFor(layout, { stitches, rounds: counted.rounds, face, markers, names, pieces, holdRegions });
       }, 50);
     }, 600);
     return () => clearTimeout(timer);
-  }, [ahead, built, counted, stitches, face, names, holdRegions]);
+  }, [ahead, built, counted, stitches, face, names, pieces, holdRegions]);
 
   // ---- progress, and taking it back
   const [history, setHistory] = useState<number[]>([]);
@@ -222,9 +228,9 @@ export function Chart(props: Props) {
   latest.current = progress;
   const go = useCallback((to: number) => {
     latest.current = to;
-    const at = positionOf(stitches, to, { ...countedAt(SWEATSHOP_PATTERN as never, built, to).index, alone });
+    const at = positionOf(stitches, to, { ...countedAt(pattern as never, built, to).index, alone });
     onProgress?.(to, at.finished ? "Knitted" : to <= 0 ? "Not started" : at.stitchInRound > 0 ? `${whereYouAre(at)}, stitch ${at.stitchInRound}` : whereYouAre(at));
-  }, [onProgress, stitches, built, alone]);
+  }, [onProgress, stitches, built, alone, pattern]);
   const setProgress = useCallback((next: number) => {
     if (!onProgress) return;
     const from = latest.current;
@@ -308,11 +314,17 @@ export function Chart(props: Props) {
     };
   }, [base, beadAt]);
 
+  // A step in the pattern's own words, where it has any: from the bottom up, the holds, the joins and the grafts.
+  const stepNote = useCallback(
+    (step: Stitch): StepWords | undefined => base.said.get(startOf(built.stitches, step.id)),
+    [base, built],
+  );
+
   const download = () => {
     const cell = 12;
     const lines = embroideryPairs(embroidery, counted.layout, base.ids);
     const whole: ChartOverlay = { ...overlay, lines: lines.pairs.length > 0 ? { ...lines, colour: thread } : undefined };
-    const { layout, scene } = sceneFor(counted.layout, { stitches, rounds: counted.rounds, face: "right", markers: counted.markers, names, pieces: SWEATSHOP_PIECES });
+    const { layout, scene } = sceneFor(counted.layout, { stitches, rounds: counted.rounds, face: "right", markers: counted.markers, names, pieces });
     const { left, width } = laidOutPlaces(layout.columns, cell);
     const { top, height } = laidOutRows(layout.rows, cell);
     const margin = 2 * cell;
@@ -358,14 +370,15 @@ export function Chart(props: Props) {
           rounds={counted.rounds}
           layout={chart.layout}
           markers={chart.markers}
+          startAt={startAt}
           palette={palette}
           progress={progress}
           follow={knitting}
           onJump={knitting ? setProgress : undefined}
           labels={whats}
           names={names}
-          stitchNotes={STITCH_NOTES}
-          pieces={SWEATSHOP_PIECES}
+          stitchNotes={notes}
+          pieces={pieces}
           kinds={counted.kinds}
           roundPieces={counted.pieces}
           holdRegions={holdRegions}
@@ -384,10 +397,11 @@ export function Chart(props: Props) {
           onStop={() => toggle(false)}
           canUndo={history.length > 0}
           onUndo={undo}
-          notes={STITCH_NOTES}
+          notes={notes}
           onOpenKey={() => setKeyOpen(true)}
           makeOnesAtMarkers={makeOnes}
           aloneNote={aloneNote}
+          stepNote={stepNote}
         />
       ) : knittable ? (
         <LookBar
@@ -413,10 +427,10 @@ export function Chart(props: Props) {
         <KeySheet
           stitches={stitches}
           palette={palette}
-          notes={STITCH_NOTES}
+          notes={notes}
           current={currentStitch}
           needles={needleChangesIn(stitches, built.rounds, names)}
-          holds={holdsIn(stitches, built.rounds, SWEATSHOP_PIECES)}
+          holds={holdsIn(stitches, built.rounds, pieces)}
           face={face}
           onClose={closeKey}
         >

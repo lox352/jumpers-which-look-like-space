@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { PIECE_NAMES, roundNumber } from "../pattern/instructions";
-import { knittingFor, oursKnitted, progressOf } from "../pattern/sweatshop";
+import { knittingFor, oursKnitted, progressOf, stitchWhere } from "../pattern/sweatshop";
 import { floats, metres } from "../sky/chart";
 import { Stretch, threadMetres } from "../sky/embroidery";
 import { Design, designAt, toAddress } from "../state";
@@ -10,7 +9,7 @@ import { Finishing, MadeOf } from "./Makings";
 import { Facing, Sides, Stage } from "./Stage";
 import { frames } from "./knitting";
 import { useBody } from "./useBody";
-import { PROJECTIONS, YOKES, knittedShare, skyWords } from "./words";
+import { DIRECTIONS, PROJECTIONS, YOKES, knittedShare, skyWords } from "./words";
 
 /*
  * A jumper being knitted: its own pages, away from the designer. The
@@ -46,7 +45,7 @@ const PAPER = rgb("#efece6");
 export function JumperPage({ project, tab, onTab, onHome, onCopy }: Props) {
   const design: Design = useMemo(() => designAt(project.design, "level"), [project.design]);
   const knitting = useMemo(() => loadKnitting(project.id), [project.id]);
-  const { garment, positions, isSettled, mannequin } = useBody(design.construction, design.size, design.gauge, design.backNeck);
+  const { garment, positions, isSettled, mannequin } = useBody(design.construction, design.size, design.gauge, design.backNeck, design.direction);
   const fits = useMemo(
     () => !!garment && !!knitting && knitting.yarn.length === garment.count && fingerprintOf(garment) === project.fingerprint,
     [garment, knitting, project.fingerprint],
@@ -214,8 +213,7 @@ export function JumperPage({ project, tab, onTab, onHome, onCopy }: Props) {
                     <button className="knit-close" onClick={() => setPicked(-1)} aria-label="Close">×</button>
                     <strong>{constellationOf(picked) ?? "Between the constellations"}</strong>
                     <span className="quiet">
-                      {PIECE_NAMES[garment.rounds[garment.round[picked]].piece]}, round {roundNumber(garment, garment.round[picked])}, stitch{" "}
-                      {picked - garment.rounds[garment.round[picked]].start + 1} · {garment.worked[picked] < progress ? "knitted" : "not knitted yet"}
+                      {stitchWhere(garment, picked)} · {garment.worked[picked] < progress ? "knitted" : "not knitted yet"}
                     </span>
                   </div>
                 )}
@@ -295,6 +293,7 @@ export function JumperPage({ project, tab, onTab, onHome, onCopy }: Props) {
             <h2>Its stitches</h2>
             <dl className="facts">
               <div><dt>Yoke</dt><dd>{YOKES.find((y) => y.id === design.construction)!.name}</dd></div>
+              <div><dt>Knitted</dt><dd>{DIRECTIONS.find((d) => d.id === design.direction)!.name}</dd></div>
               <div><dt>Chest</dt><dd>{garment?.size.chestCm ?? design.size}cm</dd></div>
               <div><dt>Tension</dt><dd>{design.gauge.stitches} sts, {design.gauge.rows} rounds to 10cm</dd></div>
               <div><dt>Sky</dt><dd>{skyWords(design)}</dd></div>

@@ -24,6 +24,9 @@ import { Vec, add, cross, dot, lerp, normalise, scale, sub } from "./vector";
  *
  * Every round begins at the middle of the back and runs to the wearer's
  * right first, so the first sleeve the dividing round reaches is the right.
+ *
+ * The same jumper can be knitted the other way, from the hem and the cuffs
+ * up: see bottomUp.
  */
 
 export type Construction = "round" | "fitted" | "raglan";
@@ -71,7 +74,7 @@ export type StitchCode = (typeof Stitch)[keyof typeof Stitch];
 
 export interface Round {
   piece: PieceId;
-  /** Within its piece, from the top: the order it is knitted in. */
+  /** Within its piece, in the order it is knitted: from the top, or knitted from the bottom up, from the bottom. */
   index: number;
   /** The first stitch's id. A round's stitches have consecutive ids. */
   start: number;
@@ -98,6 +101,29 @@ export interface Counts {
   underarm: number;
   sleeve: number;
   wrist: number;
+}
+
+/** Which way a jumper is knitted: from the neck down, or from the hem and the cuffs up. */
+export type Direction = "down" | "up";
+export const directions: Direction[] = ["down", "up"];
+
+/**
+ * A jumper knitted from the bottom up is the jumper knitted from the top
+ * down, worked the other way: the same stitches in the same places and the
+ * same colours, a few make-ones apart. Everything worked out from where the
+ * stitches are - the shape it settles to, the sky over it - is worked out on
+ * that one, which the rest of the site knows, and carried over stitch by
+ * stitch. See bottomUp.
+ */
+export interface Twin {
+  /** The jumper knitted from the top down. */
+  garment: Garment;
+  /** Each stitch's twin there: the stitch where it is. */
+  of: Int32Array;
+  /** And each of those stitches' here: -1 for a make-one of the yoke's first round, which knitted the other way is never made. */
+  here: Int32Array;
+  /** The stitches beside one of those: each stands half way over it, the round closing up over the gap. */
+  over: Map<number, number>;
 }
 
 /** A stitch marker on the needles, from the round it is placed in to the one it comes off in. */
@@ -153,6 +179,10 @@ export interface Garment {
   worked: Uint32Array;
   /** How the back of the neck is raised: by short rows, or not at all (as every jumper was before they came). */
   backNeck: BackNeck;
+  /** Which way it is knitted. */
+  direction: Direction;
+  /** Knitted from the bottom up, the same jumper knitted from the top down, stitch by stitch. */
+  twin?: Twin;
   /** Where each stitch sits worn, in cm; three numbers a stitch. */
   position: Float32Array;
   /** Outward from the fabric. */
@@ -322,6 +352,50 @@ export const shortRowsFor = (neck: number) => {
   return Array.from({ length: pairs }, (_, p) => first + p * extend);
 };
 
+/** A short row: which side it is worked from, and where its stitches are. */
+export interface ShortRow {
+  side: "right" | "wrong";
+  /** Its stitches, as places round the neck from the start of the round (negative before it), in the order the round goes. */
+  places: number[];
+}
+
+/**
+ * The short rows, in the order each row is worked. A turn leaves a double
+ * stitch, slipped on the row back and worked as one later: so a right-side
+ * row stops a stitch short of where the wrong side's turned, and the wrong
+ * side a stitch short of the right's. The last runs on from the last turn to
+ * the start of the round. Places count the way the rounds go, whichever way
+ * that is round the body: from the top down to the wearer's right, from the
+ * bottom up to the left.
+ */
+export const shortRowPlaces = (neck: number): ShortRow[] => {
+  const reaches = shortRowsFor(neck);
+  const span = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, k) => from + k);
+  const rows: ShortRow[] = [];
+  reaches.forEach((reach, p) => {
+    rows.push({ side: "right", places: span(p === 0 ? 0 : -reaches[p - 1] + 1, reach - 1) });
+    rows.push({ side: "wrong", places: span(-reach, reach - 2) });
+  });
+  rows.push({ side: "right", places: span(-reaches[reaches.length - 1] + 1, -1) });
+  return rows;
+};
+
+/** A place round the neck as the column of the neck it is in: places before the start of the round are at the end. */
+const columnOf = (place: number, neck: number) => ((place % neck) + neck) % neck;
+
+/** A marker for the start of the round: before each round's first stitch, and part way along a short row across the middle of the back. */
+const startMarker = (rounds: Round[], fractions: ArrayLike<number>, name: string, pieces: PieceId[]): Marker => ({
+  name,
+  atStart: true,
+  on: rounds.flatMap((round, k) => {
+    if (!pieces.includes(round.piece)) return [];
+    if (!round.open) return [{ round: k, before: round.start }];
+    // A short row across the middle of the back passes it, before its first stitch past the middle.
+    for (let i = 0; i < round.length; i++) if (fractions[round.start + i] >= 0) return [{ round: k, before: round.start + i }];
+    return [];
+  }),
+});
+
 export interface KnitOptions {
   /**
    * Where the left wrist hangs, [x, y] in cm (the right is its mirror): the
@@ -331,9 +405,12 @@ export interface KnitOptions {
   wrist?: [number, number];
   /** Level unless it says: a jumper started before short rows came keeps its level neck, stitch for stitch. */
   backNeck?: BackNeck;
+  /** From the top down unless it says. */
+  direction?: Direction;
 }
 
 export const knit = (construction: Construction, size: Size, gauge: Gauge = defaultGauge, options: KnitOptions = {}): Garment => {
+  if (options.direction === "up") return bottomUp(knit(construction, size, gauge, { ...options, direction: "down" }));
   const across = (cm: number) => (cm * gauge.stitches) / 10;
   const down = (cm: number) => Math.max(1, Math.round((cm * gauge.rows) / 10));
   const stitchCm = 10 / gauge.stitches;
@@ -470,28 +547,11 @@ export const knit = (construction: Construction, size: Size, gauge: Gauge = defa
    */
   const neckTs = yoke[0].t.filter((_, i) => !yoke[0].increases.has(i));
   if (neckTs.length !== neck) throw new Error("the yoke's first round does not use up the neck");
-  /*
-   * The short rows, as places round the neck from the start of the round at
-   * the middle of the back (negative before it), in the order each row is
-   * worked. A turn leaves a double stitch, slipped on the row back and worked
-   * as one later: so a right-side row stops a stitch short of where the
-   * wrong side's turned, and the wrong side a stitch short of the right's.
-   * The last runs on from the last turn to the start of the round.
-   */
-  const shortRows: { side: "right" | "wrong"; places: number[] }[] = [];
-  if (options.backNeck === "raised") {
-    const reaches = shortRowsFor(neck);
-    const span = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, k) => from + k);
-    reaches.forEach((reach, p) => {
-      shortRows.push({ side: "right", places: span(p === 0 ? 0 : -reaches[p - 1] + 1, reach - 1) });
-      shortRows.push({ side: "wrong", places: span(-reach, reach - 2) });
-    });
-    shortRows.push({ side: "right", places: span(-reaches[reaches.length - 1] + 1, -1) });
-  }
-  const columnOf = (place: number) => ((place % neck) + neck) % neck;
+  // The short rows, as places round the neck from the start of the round at the middle of the back: see shortRowPlaces.
+  const shortRows = options.backNeck === "raised" ? shortRowPlaces(neck) : [];
   // How many rows each column of the neck has in the short rows: the back of the neck stands that much higher.
   const raised = new Array<number>(neck).fill(0);
-  for (const row of shortRows) for (const place of row.places) raised[columnOf(place)]++;
+  for (const row of shortRows) for (const place of row.places) raised[columnOf(place, neck)]++;
   for (let r = 0; r < neckRounds; r++) {
     const lift = (neckRounds - r - 0.5) * rowCm;
     addRound(Piece.Neck, r, fill(neck, Kind.Rib), true, (i) =>
@@ -501,9 +561,9 @@ export const knit = (construction: Construction, size: Size, gauge: Gauge = defa
   const shortRowRounds: { round: Round; places: number[] }[] = [];
   const done = new Array<number>(neck).fill(0);
   shortRows.forEach((row, k) => {
-    const ts = row.places.map((place) => neckTs[columnOf(place)] - (place < 0 ? 1 : 0));
+    const ts = row.places.map((place) => neckTs[columnOf(place, neck)] - (place < 0 ? 1 : 0));
     addRound(Piece.Yoke, -shortRows.length + k, fill(row.places.length, Kind.Knit), false, (i) => {
-      const c = columnOf(row.places[i]);
+      const c = columnOf(row.places[i], neck);
       place((u, v) => neckAt(u, v), ts[i], (raised[c] - done[c] - 0.5) * rowCm, 1 / neck, -rowCm, [0, neckFront, 0]);
       done[c]++;
     }, ts);
@@ -646,7 +706,7 @@ export const knit = (construction: Construction, size: Size, gauge: Gauge = defa
   const tops = Array.from({ length: neck }, (_, c) => neckList.at(-1)!.start + c);
   for (const { round, places } of shortRowRounds) {
     places.forEach((place, i) => {
-      const s = round.start + i, c = columnOf(place);
+      const s = round.start + i, c = columnOf(place, neck);
       into[s] = below[s] = tops[c];
       tops[c] = s;
     });
@@ -676,17 +736,7 @@ export const knit = (construction: Construction, size: Size, gauge: Gauge = defa
 
   // ---- the markers
   const markers: Marker[] = [];
-  const startOf = (name: string, ...pieces: PieceId[]) => markers.push({
-    name,
-    atStart: true,
-    on: rounds.flatMap((round, k) => {
-      if (!pieces.includes(round.piece)) return [];
-      if (!round.open) return [{ round: k, before: round.start }];
-      // A short row across the middle of the back passes it, before its first stitch past the middle.
-      for (let i = 0; i < round.length; i++) if (fractions[round.start + i] >= 0) return [{ round: k, before: round.start + i }];
-      return [];
-    }),
-  });
+  const startOf = (name: string, ...pieces: PieceId[]) => markers.push(startMarker(rounds, fractions, name, pieces));
   startOf("the start of the round", Piece.Neck, Piece.Yoke, Piece.Body, Piece.Hem);
   startOf("the right sleeve's start of the round", Piece.SleeveRight, Piece.CuffRight);
   startOf("the left sleeve's start of the round", Piece.SleeveLeft, Piece.CuffLeft);
@@ -711,6 +761,7 @@ export const knit = (construction: Construction, size: Size, gauge: Gauge = defa
     stitch,
     worked,
     backNeck: options.backNeck ?? "level",
+    direction: "down",
     rounds,
     counts,
     piece: Uint8Array.from(pieces),
@@ -727,3 +778,314 @@ export const knit = (construction: Construction, size: Size, gauge: Gauge = defa
 };
 
 export const isRib = (garment: Garment, stitch: number) => garment.kind[stitch] === Kind.Rib;
+
+/**
+ * Where a jumper knitted from the bottom up is, from where its twin from the
+ * top down is: three numbers a stitch, each stitch at its twin's, and a
+ * stitch beside a make-one never made half way over it.
+ */
+export const twinned = (twin: Twin, xyz: ArrayLike<number>): Float32Array => {
+  const out = new Float32Array(twin.of.length * 3);
+  twin.of.forEach((t, s) => {
+    const o = twin.over.get(s);
+    for (let x = 0; x < 3; x++) out[3 * s + x] = o === undefined ? xyz[3 * t + x] : (xyz[3 * t + x] + xyz[3 * o + x]) / 2;
+  });
+  return out;
+};
+
+/** Anything known of each stitch of the top-down twin, for each stitch of the bottom-up jumper; and of a top-down jumper, the same. */
+export const ofTwins = <T extends { length: number; [index: number]: number }>(g: Garment, values: T, make: (length: number) => T): T => {
+  if (!g.twin) return values;
+  const out = make(g.count);
+  g.twin.of.forEach((t, s) => { out[s] = values[t]; });
+  return out;
+};
+
+/**
+ * Knitted from the bottom up, where the underarms are grafted: each stitch
+ * the body's last round leaves under an arm, in order round the body, with
+ * the sleeve's it is grafted to - from the top down, a stitch cast on at the
+ * underarm and the stitch the sleeve picks up out of it. None from the top
+ * down, which knits on from the one into the other.
+ */
+const grafts = new WeakMap<Garment, [number, number][]>();
+export const graftsOf = (g: Garment): [number, number][] => {
+  if (!g.twin) return [];
+  let pairs = grafts.get(g);
+  if (!pairs) {
+    const { garment: td, of, here } = g.twin;
+    const pickedFrom = new Map<number, number>();
+    for (let t = 0; t < td.count; t++) if (td.kind[t] === Kind.PickUp && td.into[t] >= 0) pickedFrom.set(td.into[t], t);
+    pairs = [];
+    for (let s = 0; s < g.count; s++) {
+      const picked = pickedFrom.get(of[s]);
+      if (picked !== undefined && here[picked] >= 0) pairs.push([s, here[picked]]);
+    }
+    grafts.set(g, pairs);
+  }
+  return pairs;
+};
+
+/**
+ * The same jumper knitted the other way: from the hem and the cuffs up.
+ *
+ * Each sleeve is knitted first, from its cuff up to the underarm, and put on
+ * hold; then the body, from its hem. The round that joins them is the yoke's
+ * widest: it knits the back and the front of the body and the top of each
+ * sleeve onto one needle, and leaves the underarms on hold, to be grafted
+ * together at the end. The yoke decreases from there up to the neck, the back
+ * of the neck is raised by short rows if it is, and the neck's rib is bound
+ * off.
+ *
+ * Every stitch is a stitch of the jumper knitted from the top down, where it
+ * is and in its colour: its twin. Each round is a round of that one, turned
+ * round - knitted the other way up, a round runs the other way round the
+ * body, from the middle of the back to the wearer's left first, and round a
+ * sleeve from the middle of its underarm to the front of the right arm and
+ * the back of the left - and each stitch is knitted into the stitch that was
+ * knitted into it. So where the top down increases, the bottom up decreases,
+ * and where that decreases this increases, leaning as they did:
+ *
+ * - a make-one is taken in by a decrease leaning the same way, worked into it
+ *   and the stitch it leans to: an M1R by a k2tog, an M1L by an ssk. Each
+ *   raglan line decreases "ssk, k1, slip the marker, k1, k2tog";
+ * - of a decrease's two stitches, one is knitted into it and the other is
+ *   made: a k2tog's first an M1R, an ssk's second an M1L. A sleeve increases
+ *   "k1, M1L, knit to the last stitch, M1R, k1".
+ *
+ * But from the top down the yoke's first round increases straight out of the
+ * neck, and from the bottom up there is no round between them to decrease
+ * in. So those make-ones are never made, and the stitches knitted into them
+ * from the top down are taken in as though they were make-ones: the yoke's
+ * last round decreases straight to the neck's count, as a bottom-up
+ * pattern's does, and closes up over the gaps they leave (see Twin.over).
+ *
+ * The short rows are turned round too, the other way across the back of the
+ * neck: the first turning a sixth of the neck's stitches past the middle of
+ * the back, and each after it further out, the shortest next to the yoke and
+ * the longest to the neck, which raises the back of the neck just as much.
+ * Each stitch of them is twinned with the one as far up its column from the
+ * yoke.
+ */
+export const bottomUp = (td: Garment): Garment => {
+  const { rounds } = td;
+  const neck = td.counts.neck;
+  const of = (piece: PieceId, open = false) => rounds.flatMap((r, k) => (r.piece === piece && !!r.open === open ? [k] : []));
+  const yoke = of(Piece.Yoke);
+  if (yoke.length < 2) throw new Error("a yoke of one round cannot be knitted from the bottom up");
+  const first = rounds[yoke[0]];
+  const dropped = new Set<number>();
+  for (let i = 0; i < first.length; i++) if (td.kind[first.start + i] === Kind.Increase) dropped.add(first.start + i);
+
+  // ---- the rounds, in the order they are knitted, each as the stitches from the top down it is
+  interface Plan { piece: PieceId; index: number; rib: boolean; twins: number[]; fractions: number[]; side?: "right" | "wrong" }
+  const plans: Plan[] = [];
+  const upwards = (piece: PieceId, list: number[]) => [...list].reverse().forEach((k, index) => {
+    const r = rounds[k];
+    const twins: number[] = [];
+    for (let i = r.length - 1; i >= 0; i--) if (!dropped.has(r.start + i)) twins.push(r.start + i);
+    plans.push({ piece, index, rib: r.rib, twins, fractions: twins.map((t) => 1 - td.fraction[t]) });
+  });
+  for (const [sleeve, cuff] of [[Piece.SleeveRight, Piece.CuffRight], [Piece.SleeveLeft, Piece.CuffLeft]] as const) {
+    upwards(cuff, of(cuff));
+    upwards(sleeve, of(sleeve));
+  }
+  upwards(Piece.Hem, of(Piece.Hem));
+  upwards(Piece.Body, of(Piece.Body));
+  upwards(Piece.Yoke, yoke);
+  const short = of(Piece.Yoke, true);
+  if (short.length > 0) {
+    const rows = shortRowPlaces(neck);
+    if (rows.length !== short.length) throw new Error("the short rows are not the ones they were knitted as");
+    // Each column's short-row stitches from the top down, in the order knitted: the first next to the neck.
+    const columns: number[][] = Array.from({ length: neck }, () => []);
+    short.forEach((k, n) => rows[n].places.forEach((place, i) => columns[columnOf(place, neck)].push(rounds[k].start + i)));
+    const top = rounds[of(Piece.Neck).at(-1)!];
+    const reached = new Array<number>(neck).fill(0);
+    rows.forEach((row, n) => {
+      // Its places count to the wearer's left: the top down's place -1 - place, in the same column of the neck.
+      const cs = row.places.map((place) => columnOf(-1 - place, neck));
+      const twins = cs.map((c) => columns[c][columns[c].length - 1 - reached[c]++]);
+      const fractions = row.places.map((place, i) => (place >= 0 ? 1 : 0) - td.fraction[top.start + cs[i]]);
+      plans.push({ piece: Piece.Yoke, index: yoke.length + n, rib: false, twins, fractions, side: row.side });
+    });
+    if (reached.some((n, c) => n !== columns[c].length)) throw new Error("the short rows do not raise the back of the neck as much");
+  }
+  upwards(Piece.Neck, of(Piece.Neck));
+
+  const count = plans.reduce((n, plan) => n + plan.twins.length, 0);
+  const twinOf = new Int32Array(count);
+  const here = new Int32Array(td.count).fill(-1);
+  const out: Round[] = [];
+  const piece = new Uint8Array(count), kind = new Uint8Array(count), stitch = new Uint8Array(count);
+  const roundOf = new Uint32Array(count), fraction = new Float32Array(count);
+  let id = 0;
+  plans.forEach((plan, k) => {
+    out.push({ piece: plan.piece, index: plan.index, start: id, length: plan.twins.length, rib: plan.rib, ...(plan.side ? { open: true, side: plan.side } : {}) });
+    plan.twins.forEach((t, i) => {
+      twinOf[id] = t;
+      here[t] = id;
+      piece[id] = plan.piece;
+      roundOf[id] = k;
+      fraction[id] = plan.fractions[i];
+      kind[id] = plan.rib ? Kind.Rib : Kind.Knit;
+      stitch[id] = plan.rib && i % 2 ? Stitch.Purl : Stitch.Knit;
+      id++;
+    });
+  });
+
+  // ---- what each stitch is knitted into: the stitch knitted into it from the top down
+  const into = new Int32Array(count).fill(-1);
+  const intoSecond = new Int32Array(count).fill(-1);
+  for (let c = 0; c < td.count; c++) {
+    // A sleeve's picked-up stitches are drawn out of the underarm's edge, not knitted into it: from the bottom up the two are grafted.
+    const child = here[c];
+    if (child < 0 || td.kind[c] === Kind.PickUp || td.into[c] < 0) continue;
+    const a = here[td.into[c]];
+    if (td.intoSecond[c] < 0) {
+      if (a >= 0) into[a] = child;
+      continue;
+    }
+    // A decrease: the stitch it leans from is made, and the other knitted into it.
+    const b = here[td.intoSecond[c]];
+    const right = td.stitch[c] === Stitch.K2tog;
+    const made = right ? a : b;
+    into[right ? b : a] = child;
+    stitch[made] = right ? Stitch.M1R : Stitch.M1L;
+    kind[made] = Kind.Increase;
+  }
+  /*
+   * What the top down makes out of nothing - its make-ones, and what it
+   * knits into those of the yoke's first round - is taken in by a decrease
+   * leaning the same way, with the stitch it leans to: from the bottom up,
+   * the stitch above that one knits the two together. Where two lean to the
+   * same stitch, as a raglan's do when it increases in both its first two
+   * rounds, the decrease takes the two it made, and the stitch they leaned to
+   * goes on to the next, which decreases too, the same way: "ssk, ssk, k1,
+   * slip the marker, k1, k2tog, k2tog".
+   */
+  const madeThere = (t: number) => td.kind[t] === Kind.Increase || dropped.has(td.into[t]);
+  const leansRight = (t: number) => (td.kind[t] === Kind.Increase ? td.stitch[t] : td.stitch[td.into[t]]) === Stitch.M1R;
+  for (let k = 1; k < yoke.length; k++) {
+    const above = out[plans.findIndex((plan) => plan.piece === Piece.Yoke && plan.index === k)];
+    const below = out[plans.findIndex((plan) => plan.piece === Piece.Yoke && plan.index === k - 1)];
+    // The stitch of the round above that takes each of the round below, by their places in their rounds.
+    const owner = new Int32Array(below.length).fill(-1);
+    const lean = new Int8Array(below.length);
+    for (let j = 0; j < below.length; j++) {
+      const t = twinOf[below.start + j];
+      if (madeThere(t)) lean[j] = leansRight(t) ? 1 : -1;
+      else owner[j] = here[td.into[t]] - above.start;
+    }
+    // Leaning right from the top down is leaning to the stitch before it there: the next here.
+    for (let j = 0; j < below.length; j++) {
+      if (!lean[j]) continue;
+      let n = j;
+      while (n >= 0 && n < below.length && lean[n]) n += lean[j];
+      if (n < 0 || n >= below.length) throw new Error("a make-one with nothing beside it to decrease into");
+      owner[j] = owner[n];
+    }
+    const taken = new Int32Array(above.length);
+    for (const o of owner) taken[o]++;
+    const way = new Int8Array(above.length);
+    for (let j = 0; j < below.length; j++) if (lean[j]) way[owner[j]] = lean[j];
+    for (let o = 0; o < above.length; o++) {
+      for (let from = o; taken[from] > 2; ) {
+        const to = from + way[from];
+        if (to < 0 || to >= above.length) throw new Error("a decrease that runs off the end of the round");
+        // The stitch at the end of its run nearest the next goes on to it.
+        const j = way[from] > 0 ? owner.lastIndexOf(from) : owner.indexOf(from);
+        owner[j] = to;
+        taken[from]--;
+        taken[to]++;
+        way[to] ||= way[from];
+        from = to;
+      }
+    }
+    for (let o = 0; o < above.length; o++) {
+      if (taken[o] < 2) continue;
+      const s = above.start + o, first = owner.indexOf(o);
+      into[s] = below.start + first;
+      intoSecond[s] = below.start + first + 1;
+      stitch[s] = way[o] > 0 ? Stitch.K2tog : Stitch.SSK;
+      kind[s] = Kind.Decrease;
+    }
+  }
+  // And what each stands over: what it is knitted into, and for a make-one what the stitch beside it is.
+  const below = into.slice();
+  for (const r of out) {
+    for (let i = 0; i < r.length; i++) {
+      const s = r.start + i;
+      if (into[s] >= 0 || kind[s] !== Kind.Increase) continue;
+      let k = i - 1;
+      while (k >= 0 && into[r.start + k] < 0) k--;
+      if (k < 0) { k = i + 1; while (k < r.length && into[r.start + k] < 0) k++; }
+      if (k < r.length) below[s] = into[r.start + k];
+    }
+  }
+  const worked = Uint32Array.from({ length: count }, (_, s) => s);
+  for (const r of out) {
+    if (r.side !== "wrong") continue;
+    for (let i = 0; i < r.length; i++) worked[r.start + i] = r.start + r.length - 1 - i;
+  }
+
+  // ---- where each is: where its twin is, the yoke's last round closing up over the make-ones it leaves out
+  const over = new Map<number, number>();
+  for (let i = 0; i < first.length; i++) {
+    const t = first.start + i;
+    if (dropped.has(t)) continue;
+    const before = first.start + ((i + first.length - 1) % first.length), after = first.start + ((i + 1) % first.length);
+    if (dropped.has(before) !== dropped.has(after)) over.set(here[t], dropped.has(before) ? before : after);
+  }
+  const twin: Twin = { garment: td, of: twinOf, here, over };
+  const normal = twinned(twin, td.normal);
+  for (const s of over.keys()) {
+    const l = Math.hypot(normal[3 * s], normal[3 * s + 1], normal[3 * s + 2]) || 1;
+    for (let x = 0; x < 3; x++) normal[3 * s + x] /= l;
+  }
+
+  // ---- the markers: the start of each round, and a raglan's four lines, from the round that joins the sleeves to the last of the yoke
+  const markers: Marker[] = [
+    startMarker(out, fraction, "the start of the round", [Piece.Neck, Piece.Yoke, Piece.Body, Piece.Hem]),
+    startMarker(out, fraction, "the right sleeve's start of the round", [Piece.SleeveRight, Piece.CuffRight]),
+    startMarker(out, fraction, "the left sleeve's start of the round", [Piece.SleeveLeft, Piece.CuffLeft]),
+  ];
+  for (const marker of [...td.markers].reverse()) {
+    if (marker.atStart) continue;
+    // Between the line's two stitches: the other way round, before the first of them from the top down.
+    const on = marker.on
+      .map(({ before }) => here[before - 1])
+      .filter((s) => s >= 0)
+      .map((before) => ({ round: roundOf[before], before }))
+      .sort((a, b) => a.round - b.round);
+    markers.push({ name: marker.name, atStart: false, on });
+  }
+
+  return {
+    construction: td.construction,
+    size: td.size,
+    gauge: td.gauge,
+    count,
+    markers,
+    below,
+    into,
+    intoSecond,
+    stitch,
+    worked,
+    backNeck: td.backNeck,
+    direction: "up",
+    twin,
+    rounds: out,
+    counts: td.counts,
+    piece,
+    kind,
+    round: roundOf,
+    fraction,
+    position: twinned(twin, td.position),
+    normal,
+    along: twinned(twin, td.along).map((v) => -v),
+    stitchCm: td.stitchCm,
+    rowCm: td.rowCm,
+    centre: td.centre,
+  };
+};

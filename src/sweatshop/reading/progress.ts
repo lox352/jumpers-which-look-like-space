@@ -134,8 +134,10 @@ export interface Position {
   joinNext?: "castOn";
   /** Stitches to put on hold next, part way through the dividing round, and the last of the steps that hold them, a step a stitch: where the knitting is once they are held. */
   holdNext?: { holder: string; count: number; wrap?: boolean; last: number };
-  /** Held stitches to take back up next, to begin a piece with them, and the needles they go onto. */
+  /** Held stitches to take back up next, to begin a piece with them or knit on across them, and the needles they go onto. */
   resumeNext?: { holder: string; count: number; needles?: number };
+  /** Held stitches to graft next, off two holders - the second's named - and the last of the steps that graft them, a step a pair. */
+  graftNext?: { holder: string; count: number; last: number };
   /** A turn next, at the end of a short row, and the side the row after it is worked from. */
   turnNext?: { side: "right" | "wrong" };
   /** A marker to place or take off next, what it marks, and whether it is the round's new beginning. */
@@ -159,8 +161,9 @@ export const positionOf = (
    * Which round this is. Before a stitch, it is that stitch's round. Before
    * a step, it is the round last worked into - the round just finished, for
    * a step between rounds, or the round in progress, for stitches put on hold
-   * part way round - except before taking held stitches back up, which is
-   * the start of a new piece and belongs to the round it begins.
+   * part way round - except before taking held stitches back up, which
+   * belongs to the round that knits them: the start of a new piece, or from
+   * the bottom up the round that joins the sleeves to the body, part way.
    */
   let reference = nextStitchId ?? progress;
   if (next?.type === "resume") {
@@ -180,7 +183,7 @@ export const positionOf = (
     totalRounds: index.totalRounds,
     label: index.labels[round - 1],
     stitchInRound:
-      next?.type === "resume" ? 0 : stepNext ? at + 1 : Math.max(at + 1, 1),
+      next?.type === "resume" ? Math.max(at, 0) : stepNext ? at + 1 : Math.max(at + 1, 1),
     stitchesInRound: ids.length,
     piece,
     row: index.rows[round - 1] ?? round,
@@ -195,6 +198,8 @@ export const positionOf = (
       next?.type === "resume"
         ? { holder: next.holder ?? "", count: next.count ?? 0, ...(next.needles === undefined ? {} : { needles: next.needles }) }
         : undefined,
+    graftNext:
+      next?.type === "graft" ? { holder: next.holder ?? "", ...holdFrom(stitches, next.id) } : undefined,
     turnNext:
       next?.type === "turn"
         ? { side: index.roundKinds[round] === "wrong" ? "wrong" : "right" }

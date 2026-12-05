@@ -1,9 +1,9 @@
 # Jumpers which look like space
 
-A designer for a two-colour, top-down jumper with the night sky knitted into
-it. The Milky Way is worked in the second yarn, and the stars are beads. You
-can turn the sky inside the jumper however you like and watch the pattern
-follow.
+A designer for a two-colour jumper with the night sky knitted into it, from
+the top down or from the bottom up. The Milky Way is worked in the second
+yarn, and the stars are beads. You can turn the sky inside the jumper
+however you like and watch the pattern follow.
 
 To be served at <https://jumpers.whichlooklike.space>.
 
@@ -23,6 +23,30 @@ To be served at <https://jumpers.whichlooklike.space>.
   straight down from it as a yoke's columns run, the room the width between
   them, in 48 sectors every half centimetre. Laid on its body, a fitted yoke
   is about five times as even as a round one increased evenly.
+- **From the top down or the bottom up:** from the top down, the neck is
+  cast on and the yoke knitted down to where it divides, then the body to
+  the hem, and each sleeve picked up round its armhole and knitted to the
+  cuff. From the bottom up (`bottomUp` in `src/garment/garment.ts`), each
+  sleeve is knitted from its cuff and the body from its hem, the three are
+  joined in the yoke's widest round, and the yoke is knitted up to the neck;
+  the underarms wait on hold and are grafted at the end. It is the same
+  jumper either way, stitch for stitch: each stitch from the bottom up is
+  the twin of one from the top down, in the same place and the same colour,
+  and knitted into the stitch that was knitted into its twin. So where one
+  increases the other decreases, leaning the same way (an M1R is taken in by
+  a k2tog, an M1L by an ssk, and a raglan line decreases "ssk, k1, slip the
+  marker, k1, k2tog"), and a sleeve's decreases become increases. The yoke's
+  first round from the top down increases straight out of the neck, and from
+  the bottom up there is no round left to decrease in, so its last round
+  decreases straight to the neck's count, as a bottom-up pattern's does,
+  and closes up over the few make-ones never made. The short rows are turned
+  the other way across the back of the neck, and raise it just as much. The
+  sky is laid on the jumper from the top down, the one settled on a body,
+  and carried over stitch by stitch (`src/sky/twins.ts`), so a design looks
+  the same either way. Only its stitches are drawn the other way up: a
+  knitted stitch's V points where it was knitted from, each loop drawn up
+  through the one under it, so from the top down they point up to the neck,
+  and from the bottom up down to the hem and cuffs.
 - **Markers:** the start of the round, placed at the middle of the back as
   the neck is joined, runs up the chart's edge on the yoke and the body, and
   each sleeve has its own; a raglan's four run up their lines. Each is drawn
@@ -63,8 +87,9 @@ To be served at <https://jumpers.whichlooklike.space>.
   0h in white and 6h dashed. It turns as the sky does, on the jumper, the
   globes and the chart. The chart keeps the sky.
 - **Which constellation:** tap or click a stitch, on the jumper or the
-  chart, to see which constellation it looks out at and where in the sky,
-  by the IAU boundaries.
+  chart, to see which constellation it looks out at and where in the sky, by
+  the IAU boundaries, and where it is in the knitting, its round named as
+  the chart names it.
 - **Three ways to cast the sky onto the knitting:**
   - *From the chest:* each stitch shows the sky in its direction from the
     middle of the chest. The side of the body under a sleeve looks out the
@@ -134,49 +159,65 @@ To be served at <https://jumpers.whichlooklike.space>.
 - **Chart:** Sweat Shop's own chart, its code brought over whole
   (`src/sweatshop`, from the sweat-shop repository) and fed this jumper's
   stitches by `src/pattern/sweatshop.ts`. That writes the jumper out as
-  Sweat Shop writes a sweater: every stitch and every step, in the order
-  it is worked. The neck is cast on and joined in the round, with a marker
-  for its start. After the rib, the back of the neck is raised by German
-  short rows, as Sweat Shop raises it: three pairs, worked across the back
-  from the marker, a sixth of the neck first and a twentieth more each
-  pair, turned with a double stitch at each end. A neck sits higher at the
-  back than the front, and without them the jumper rides up behind. They
-  are knitted plain, so the stars start above them. Jumpers started before
-  short rows came keep a level neck. Raglan markers are placed, and taken off in the dividing
-  round. Needles change between the rib and the colourwork. In the
-  dividing round each sleeve's stitches go on hold, and the underarm is
-  cast on in their place. Each sleeve begins by taking its held stitches
-  up again and picking up the underarm. The hem and cuffs are bound off.
-  The chart has Sweat Shop's views, as tabs over it: from the neck, the
-  body, and each sleeve. Held stitches are crosshatched while they wait. Every
+  Sweat Shop writes a sweater: every stitch and every step, in the order it
+  is worked. The neck is cast on and joined in the round, with a marker for
+  its start. After the rib, the back of the neck is raised by German short
+  rows, as Sweat Shop raises it: three pairs, worked across the back from
+  the marker, a sixth of the neck first and a twentieth more each pair,
+  turned with a double stitch at each end. A neck sits higher at the back
+  than the front, and without them the jumper rides up behind. They are
+  knitted plain, so the stars start above them. Jumpers started before short
+  rows came keep a level neck. Raglan markers are placed, and taken off in
+  the dividing round. Needles change between the rib and the colourwork. In
+  the dividing round each sleeve's stitches go on hold, and the underarm is
+  cast on in their place. Each sleeve begins by taking its held stitches up
+  again and picking up the underarm. The hem and cuffs are bound off. The
+  chart has Sweat Shop's views, as tabs over it: from the neck, the body,
+  and each sleeve. Held stitches are crosshatched while they wait. Every
   stitch stands over the stitch it was knitted into, so a column of the
   chart is a column of the knitting. It is read from the foot up and from
-  right to left. It is painted on tiles as they come into view, so it
-  scrolls smoothly on a phone. Pinch, ctrl-scroll or the + and − keys zoom
-  it. It closes up the columns and rows that nothing in view has a stitch
-  in, so the stitches on the needles stand side by side. Tap a stitch to
-  see what it is, its constellation and any bead, and to knit up to it.
-  Laid over Sweat Shop's chart are the jumper's own beads, its embroidery
-  from star to star, and the test sphere's colours. You can download the
-  whole chart as a PNG.
-- **Your jumpers:** starting a jumper (the designer's step 6, or the
-  chart) names it and writes its knitting down: the yarn of every stitch,
-  every bead and its star, the embroidery's lines, and the constellation
-  each stitch looks out at (`src/jumpers/pack.ts`). From then on it is
-  knitted from its own pages, away from the designer: Knit, which is the
-  chart and nothing else, and The jumper. That shows it on a body, with what
-  is knitted in colour and the rest pale. Beside it are the parts of a pattern
+  right to left. Knitted from the bottom up, the jumper is written as a
+  bottom-up pattern writes it. Each sleeve, then the body, is cast on with
+  the rib's needles in a round of its own, joined in the round and marked at
+  its start. At the top of each sleeve its underarm goes on hold, either
+  side of where its rounds begin, and its top on a holder of its own. The
+  joining round is knitted on from the body: across the back to the
+  underarm, the body's underarm put on hold, the sleeve's top joined and
+  knitted across, and so round the front and the other sleeve. A raglan's
+  markers are placed in it. The yoke decreases to the neck, the back is
+  raised, and the neckband is bound off in rib. Last, each underarm is
+  grafted in Kitchener stitch, the body's held stitches to the sleeve's. Its
+  views are a tab for each piece from its cast-on, then the yoke, which
+  opens at the joining round, with everything joined into it under it. Under
+  each arm, the body's held stitches stand next to the stitches before them
+  and then the sleeve's, so the chart goes across as the joining round does.
+  Each piece's rounds are counted from its cast-on, and the yoke's go on
+  from the body's. Read from the foot up, it is the jumper the right way up.
+  It is painted on tiles as they come into view, so it scrolls smoothly on a
+  phone. Pinch, ctrl-scroll or the + and − keys zoom it. It closes up the
+  columns and rows that nothing in view has a stitch in, so the stitches on
+  the needles stand side by side. Tap a stitch to see what it is, its
+  constellation and any bead, and to knit up to it. Laid over Sweat Shop's
+  chart are the jumper's own beads, its embroidery from star to star, and
+  the test sphere's colours. You can download the whole chart as a PNG.
+- **Your jumpers:** starting a jumper (the designer's step 6, or the chart)
+  names it and writes its knitting down: the yarn of every stitch, every
+  bead and its star, the embroidery's lines, and the constellation each
+  stitch looks out at (`src/jumpers/pack.ts`). From then on it is knitted
+  from its own pages, away from the designer: Knit, which is the chart and
+  nothing else, and The jumper. That shows it on a body, with what is
+  knitted in colour and the rest pale. Beside it are the parts of a pattern
   the chart can't say: what it's made of (yarn in balls, needles, tension,
   beads by size and tone, measurements) and the finishing and embroidery.
-  Nothing changed in the designer, and nothing the site later changes
-  about how the sky is laid on, moves a stitch of it. Only what moves no
-  stitch can change there: its yarns' colours as shown, and whether its
-  constellations are embroidered, and in what. Anything else is "Make a
-  copy to change", which opens the designer on it as a new jumper. The
-  stitches themselves are made again from the yoke, size and tension, and
-  checked against a fingerprint kept with the jumper; a test pins every
-  yoke and size's fingerprint, so a change to how stitches are made can't
-  slip by.
+  Nothing changed in the designer, and nothing the site later changes about
+  how the sky is laid on, moves a stitch of it. Only what moves no stitch
+  can change there: its yarns' colours as shown, and whether its
+  constellations are embroidered, and in what. Anything else is "Make a copy
+  to change", which opens the designer on it as a new jumper. The stitches
+  themselves are made again from the yoke, size, tension and the way it is
+  knitted, and checked against a fingerprint kept with the jumper; a test
+  pins every yoke and size's fingerprint, so a change to how stitches are
+  made can't slip by.
 - **Opening:** with nothing after the # in the address, the site opens
   on the designer as a first visit sees it, with Your jumpers a button
   away. Only jumpers are kept in the browser; a design is kept in its
@@ -189,20 +230,22 @@ To be served at <https://jumpers.whichlooklike.space>.
   Knitting followed before jumpers were kept as jumpers is taken in once,
   as a jumper of its own, if the design this browser last kept is the one
   it was for: the site opens on that design once, to take it in.
-- **Knitting along:** Sweat Shop's chart page and knitting panel. A
-  jumper opens on its knitting, or tap any stitch and knit up to it. On a
-  phone, knitting takes the whole screen: the chart above, the panel
-  below. The panel says where you are and what to do next: how many
-  stitches of that colour come before a change, where to catch a long
-  float, and each bead and how to put it on (a bead's stitch is a run of
-  its own). It stops at every step that is not a stitch: join in the
-  round, place or take off a marker, change needles, put a sleeve's
-  stitches on hold, begin a sleeve. Each step is a tap of its own, and
-  Undo takes any of them back. The chart follows you, veils what is done,
-  and moves to the view you are knitting in. Stop knitting, and a bar
-  under the chart says where you are, with the key. Progress is kept as
-  Sweat Shop counts it, steps and all; a jumper kept before the steps
-  were counted carries on from the same stitch.
+- **Knitting along:** Sweat Shop's chart page and knitting panel. A jumper
+  opens on its knitting, or tap any stitch and knit up to it. On a phone,
+  knitting takes the whole screen: the chart above, the panel below. The
+  panel says where you are and what to do next: how many stitches of that
+  colour come before a change, where to catch a long float, and each bead
+  and how to put it on (a bead's stitch is a run of its own). It stops at
+  every step that is not a stitch: join in the round, place or take off a
+  marker, change needles, turn a short row, put a sleeve's stitches on hold,
+  begin a sleeve; from the bottom up, put stitches on hold, join a sleeve to
+  the body and graft an underarm, in the site's own words where Sweat Shop's
+  are for a sweater from the top. Each step is a tap of its own, and Undo
+  takes any of them back. The chart follows you, veils what is done, and
+  moves to the view you are knitting in. Stop knitting, and a bar under the
+  chart says where you are, with the key. Progress is kept as Sweat Shop
+  counts it, steps and all; a jumper kept before the steps were counted
+  carries on from the same stitch.
 - **Counts:** beads by size and tone, yarn in metres, two-colour rounds and
   floats longer than seven stitches.
 
@@ -243,6 +286,9 @@ out from its sides, as a jumper is worn:
    back of the neck, and `-level.bin` for the jumpers started before.
 3. `scripts/mannequins.ts` packs the bodies small, so the site can show
    them in `public/bodies/`.
+
+A jumper knitted from the bottom up is not settled again: each stitch takes
+the place its twin from the top down settled to.
 
 A settled shape fits only the knitting it was made from. If the garment
 generator changes, settle again; the tests check that every shape still

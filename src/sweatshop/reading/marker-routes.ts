@@ -100,8 +100,9 @@ export const markerRoutes = (built: Pick<SweaterStitches, "stitches" | "knitting
 /**
  * A marker placed between two rounds, where the next begins: the start of the
  * round. It stays at the start of every round of its ring after that - the
- * body's after the yoke's - until it comes off or a piece is begun afresh from
- * held stitches. A short row passes it part way along, and is counted as
+ * body's after the yoke's, or from the bottom up the yoke's after the body's -
+ * until it comes off or a piece is begun afresh, from held stitches or with a
+ * cast-on of its own. A short row passes it part way along, and is counted as
  * reaching it as the row before ends, as a round does.
  */
 const startsOf = ({ stitches, knitting }: Pick<SweaterStitches, "stitches" | "knitting">, from: number, off?: number): MarkerRound[] => {
@@ -110,8 +111,8 @@ const startsOf = ({ stitches, knitting }: Pick<SweaterStitches, "stitches" | "kn
     const round = knitting.rounds[index];
     if (off !== undefined && off < round[0]) break;
     const before = fabricBefore(stitches, round[0] - 1);
-    // A piece begun afresh: the stitches between it and the round before are a step taking held stitches up.
-    if (index > from && stitches.slice(before + 1, round[0]).some((one) => one.type === "resume")) break;
+    // A piece begun afresh: the stitches between it and the round before are a step taking held stitches up, or it is a cast-on.
+    if (index > from && (stitches[round[0]]?.type === "castOn" || stitches.slice(before + 1, round[0]).some((one) => one.type === "resume"))) break;
     // A short row begins wherever it turned: it is drawn where the round before it is.
     const turned = knitting.roundKinds[index] === "right" || knitting.roundKinds[index] === "wrong";
     rounds.push({ before, after: round[0], start: round[0], atStart: true, ...(turned ? { turned } : {}) });

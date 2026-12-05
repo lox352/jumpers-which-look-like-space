@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { Kind, Piece, Stitch, constructions, knit } from "./garment";
+import { Kind, Piece, Stitch, constructions, knit, shortRowPlaces, twinned, type Garment } from "./garment";
 import { Shaper, bodyFor } from "./shaper";
-import { sizes } from "./sizes";
+import { defaultGauge, sizeById, sizes } from "./sizes";
 
 describe.each(constructions)("a %s yoke", (construction) => {
   it.each(sizes.map((size) => [size.id, size] as const))("knits size %s through, every count as it should be", (_, size) => {
@@ -223,4 +223,192 @@ describe("the back of the neck raised by short rows", () => {
       expect(rows.every((r) => g.fraction[r.start] < g.fraction[r.start + r.length - 1])).toBe(true);
     });
   }
+});
+
+describe("a jumper knitted from the bottom up", () => {
+  const up = (construction: (typeof constructions)[number], backNeck: "level" | "raised" = "raised", size = sizes[3], gauge = defaultGauge) =>
+    knit(construction, size, gauge, { backNeck, direction: "up" });
+  const roundsOf = (g: Garment, piece: number, open = false) => g.rounds.filter((r) => r.piece === piece && !!r.open === open);
+  /** A round in words, as a knitter reads it: "k1, M1L, k38, M1R, k1". */
+  const words = (g: Garment, round: { start: number; length: number; rib: boolean }) => {
+    const names = ["k", "p", "M1L", "M1R", "k2tog", "ssk"];
+    const out: string[] = [];
+    let run = 0;
+    for (let i = 0; i < round.length; i++) {
+      const code = g.stitch[round.start + i];
+      if (code === Stitch.Knit && !round.rib) { run++; continue; }
+      if (run) out.push(`k${run}`);
+      run = 0;
+      out.push(names[code]);
+    }
+    if (run) out.push(`k${run}`);
+    return out.join(", ");
+  };
+
+  describe.each(constructions)("with a %s yoke", (construction) => {
+    it.each(["level", "raised"] as const)("is its twin from the top down turned round, stitch for stitch (%s at the back of the neck)", (backNeck) => {
+      const g = up(construction, backNeck);
+      const td = g.twin!.garment;
+      expect(g.direction).toBe("up");
+      expect(td.direction).toBe("down");
+      expect(td.backNeck).toBe(backNeck);
+      // Every stitch has a twin of its own, and only the make-ones of the top down's first round of the yoke have none.
+      const firstYoke = roundsOf(td, Piece.Yoke)[0];
+      let made = 0;
+      for (let i = 0; i < firstYoke.length; i++) if (td.kind[firstYoke.start + i] === Kind.Increase) made++;
+      expect(g.count).toBe(td.count - made);
+      g.twin!.of.forEach((t, s) => expect(g.twin!.here[t]).toBe(s));
+      expect(new Set(g.twin!.of).size).toBe(g.count);
+      // Knitted from the cuffs, the hem, then the yoke up to the neck.
+      const order = g.rounds.map((r) => r.piece).filter((piece, k, all) => k === 0 || piece !== all[k - 1]);
+      expect(order).toEqual([Piece.CuffRight, Piece.SleeveRight, Piece.CuffLeft, Piece.SleeveLeft, Piece.Hem, Piece.Body, Piece.Yoke, Piece.Neck]);
+      // Every stitch is where its twin is, in the round its twin is in, turned round: but the yoke's last round, which closes up.
+      const position = twinned(g.twin!, td.position);
+      expect(Array.from(g.position)).toEqual(Array.from(position));
+      for (const r of g.rounds) {
+        if (r.open) continue;
+        const twins = Array.from({ length: r.length }, (_, i) => g.twin!.of[r.start + i]);
+        const there = td.rounds[td.round[twins[0]]];
+        expect(twins.every((t) => td.round[t] === td.round[twins[0]])).toBe(true);
+        const kept = Array.from({ length: there.length }, (_, i) => there.start + there.length - 1 - i).filter((t) => g.twin!.here[t] >= 0);
+        expect(twins).toEqual(kept);
+        expect(r.rib).toBe(there.rib);
+      }
+      expect(roundsOf(g, Piece.Yoke).at(-1)!.length).toBe(g.counts.neck);
+      expect(roundsOf(g, Piece.Yoke)[0].length).toBe(g.counts.yoke);
+    });
+
+    it("knits every stitch into the round before it, each once, and leaves only the neck to bind off and the underarms to graft", () => {
+      const g = up(construction);
+      const used = new Uint8Array(g.count);
+      for (let s = 0; s < g.count; s++) {
+        for (const j of [g.into[s], g.intoSecond[s]]) {
+          if (j < 0) continue;
+          used[j]++;
+          expect(g.round[j]).toBeLessThan(g.round[s]);
+        }
+        if (g.stitch[s] === Stitch.K2tog || g.stitch[s] === Stitch.SSK) {
+          expect(g.intoSecond[s]).toBe(g.into[s] + 1);
+          expect(g.piece[s]).toBe(Piece.Yoke);
+        } else expect(g.intoSecond[s]).toBe(-1);
+        if (g.stitch[s] === Stitch.M1L || g.stitch[s] === Stitch.M1R) {
+          expect(g.into[s]).toBe(-1);
+          expect([Piece.SleeveRight, Piece.SleeveLeft]).toContain(g.piece[s]);
+        }
+      }
+      expect(Math.max(...used)).toBe(1);
+      const unused = new Map<string, number>();
+      for (let s = 0; s < g.count; s++) {
+        if (used[s]) continue;
+        const r = g.rounds[g.round[s]];
+        const key = `${r.piece}:${r.index}`;
+        unused.set(key, (unused.get(key) ?? 0) + 1);
+      }
+      const last = (piece: number) => `${piece}:${roundsOf(g, piece).at(-1)!.index}`;
+      expect(Object.fromEntries(unused)).toEqual({
+        [last(Piece.Neck)]: g.counts.neck,
+        [last(Piece.Body)]: 2 * g.counts.underarm,
+        [last(Piece.SleeveRight)]: g.counts.underarm,
+        [last(Piece.SleeveLeft)]: g.counts.underarm,
+      });
+      // Each round is knitted into the one before, in order; the round joining the sleeves to the body into the tops of all three.
+      const chain = [[Piece.CuffRight, Piece.SleeveRight], [Piece.CuffLeft, Piece.SleeveLeft], [Piece.Hem, Piece.Body], [Piece.Yoke, Piece.Neck]];
+      for (const pieces of chain) {
+        const list = g.rounds.filter((r) => (pieces as number[]).includes(r.piece));
+        list.forEach((r, k) => {
+          const parents = Array.from({ length: r.length }, (_, i) => [g.into[r.start + i], g.intoSecond[r.start + i]]).flat().filter((j) => j >= 0);
+          if (k === 0) {
+            if (r.piece !== Piece.Yoke) expect(parents).toEqual([]);
+            return;
+          }
+          // Across the short rows, each stitch is knitted into the last of its column, whichever row that was in.
+          if (r.open || list[k - 1].open) return;
+          expect(parents).toEqual([...parents].sort((a, b) => a - b));
+          expect(parents.every((j) => g.round[j] === g.rounds.indexOf(list[k - 1]))).toBe(true);
+          expect(parents).toHaveLength(list[k - 1].length);
+        });
+      }
+      const joining = roundsOf(g, Piece.Yoke)[0];
+      const from = new Set(Array.from({ length: joining.length }, (_, i) => g.piece[g.into[joining.start + i]]));
+      expect([...from].sort()).toEqual([Piece.Body, Piece.SleeveRight, Piece.SleeveLeft].sort());
+    });
+
+    it("runs its rounds the other way round, from the middle of the back to the wearer's left", () => {
+      const g = up(construction);
+      for (const piece of [Piece.Body, Piece.Yoke]) {
+        const r = roundsOf(g, piece)[0];
+        // Past the start of the round at the middle of the back, the first stitches are on the wearer's left, at +x.
+        expect(g.position[3 * (r.start + 3)]).toBeGreaterThan(0);
+        expect(g.position[3 * (r.start + r.length - 4)]).toBeLessThan(0);
+      }
+      const start = g.markers.find((m) => m.name === "the start of the round")!;
+      for (const { before } of start.on) {
+        expect(Math.abs(g.position[3 * before])).toBeLessThan(2);
+        expect(g.position[3 * before + 2]).toBeLessThan(0);
+      }
+    });
+  });
+
+  it("increases each sleeve as a pattern does: k1, M1L, knit to the last stitch, M1R, k1", () => {
+    const g = up("round");
+    for (const piece of [Piece.SleeveRight, Piece.SleeveLeft]) {
+      const shaped = roundsOf(g, piece).filter((r) => words(g, r).includes("M1"));
+      expect(shaped).toHaveLength((g.counts.sleeve - g.counts.wrist) / 2);
+      for (const r of shaped) expect(words(g, r)).toBe(`k1, M1L, k${r.length - 4}, M1R, k1`);
+    }
+  });
+
+  it("decreases a raglan's lines leaning in to them, ssk, k1, slip the marker, k1, k2tog", () => {
+    const g = up("raglan");
+    const lines = g.markers.filter((m) => !m.atStart);
+    expect(lines.map((m) => m.name)).toEqual(["the left back raglan", "the left front raglan", "the right front raglan", "the right back raglan"]);
+    const yoke = roundsOf(g, Piece.Yoke);
+    for (const marker of lines) {
+      expect(marker.on.map((at) => at.round)).toEqual(yoke.map((r) => g.rounds.indexOf(r)));
+      for (const { before } of marker.on) {
+        // The line's two stitches plain, a decrease leaning in either side of them where the round decreases.
+        expect(g.stitch[before - 1]).toBe(Stitch.Knit);
+        expect(g.stitch[before]).toBe(Stitch.Knit);
+        for (const s of [before - 2, before + 1]) expect([Stitch.Knit, before - 2 === s ? Stitch.SSK : Stitch.K2tog]).toContain(g.stitch[s]);
+      }
+    }
+    expect(words(g, yoke[1])).toMatch(/^k\d+, ssk, k2, k2tog, k\d+, ssk, k2, k2tog, k\d+, ssk, k2, k2tog, k\d+, ssk, k2, k2tog, k\d+$/);
+  });
+
+  it("decreases a steep raglan twice beside its lines at the neck, as the top down increased in both its first rounds", () => {
+    const g = up("raglan", "raised", sizeById("136"), { stitches: 16, rows: 16 });
+    const last = roundsOf(g, Piece.Yoke).at(-1)!;
+    expect(words(g, last)).toContain("ssk, ssk, k2");
+    expect(words(g, last)).toContain("k2, k2tog, k2tog");
+    expect(last.length).toBe(g.counts.neck);
+  });
+
+  it.each(constructions)("raises the back of the neck just as much, the short rows turning further out each time (%s)", (construction) => {
+    const g = up(construction);
+    const rows = roundsOf(g, Piece.Yoke, true);
+    const places = shortRowPlaces(g.counts.neck);
+    expect(rows.map((r) => r.length)).toEqual(places.map((row) => row.places.length));
+    expect(rows.map((r) => r.side)).toEqual(places.map((row) => row.side));
+    // Up each column from the yoke's last round to the neck's first: as many rows as the top down's.
+    const neck = roundsOf(g, Piece.Neck)[0];
+    const td = g.twin!.garment;
+    const tdFirst = roundsOf(td, Piece.Yoke)[0];
+    const height = (garment: Garment, s: number, piece: number) => {
+      let n = 0;
+      for (let q = garment.into[s]; q >= 0 && garment.piece[q] === piece && garment.rounds[garment.round[q]].open; q = garment.into[q]) n++;
+      return n;
+    };
+    const here = Array.from({ length: neck.length }, (_, i) => height(g, neck.start + i, Piece.Yoke)).sort((a, b) => a - b);
+    const there = Array.from({ length: tdFirst.length }, (_, i) => tdFirst.start + i)
+      .filter((s) => td.into[s] >= 0)
+      .map((s) => height(td, s, Piece.Yoke))
+      .sort((a, b) => a - b);
+    expect(here).toEqual(there);
+    // Turned the other way round the neck: the first short row runs from the middle of the back to the wearer's left.
+    expect(g.position[3 * (rows[0].start + 2)]).toBeGreaterThan(0);
+    // Each short-row stitch where its twin is: the stitches of one column stack up it, from the yoke.
+    const seen = new Uint8Array(g.count);
+    g.worked.forEach((w) => seen[w]++);
+    expect(seen.every((v) => v === 1)).toBe(true);
+  });
 });

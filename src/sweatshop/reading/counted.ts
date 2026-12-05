@@ -1,6 +1,6 @@
 import type { Design } from "../pattern/design";
 import type { SweaterStitches } from "../pattern/knitted";
-import { type ChartLayout, layOutSweater } from "./layout";
+import { type ChartLayout, layOutSweater, layOutUp } from "./layout";
 import { type RoundIndex, indexRounds } from "./progress";
 import { type MarkerLine, type View, beginningAt, viewFor } from "./view";
 import { markersPassed } from "./marker-routes";
@@ -29,7 +29,7 @@ export const seamLayout = (built: SweaterStitches): ChartLayout => {
   let layout = layouts.get(built);
   if (!layout) {
     const { stitches, knitting } = built;
-    layout = layOutSweater(stitches, knitting.rounds, knitting.roundKinds, knitting.roundPieces);
+    layout = (built.bottomUp ? layOutUp : layOutSweater)(stitches, knitting.rounds, knitting.roundKinds, knitting.roundPieces);
     layouts.set(built, layout);
   }
   return layout;
@@ -70,8 +70,8 @@ export const viewChart = (built: SweaterStitches, counted: View, view: ChartView
   let chart = kept.get(view.id);
   if (!chart) {
     const edge = built.holds.find((held) => view.kind === "held" && held.holder === view.holder)?.edge;
-    const { layout, boundary, column } = layOutView(view, counted.layout, built, edge);
-    chart = { layout, markers: markersInView(counted.markers, boundary, column) };
+    const { layout, boundary, column, down } = layOutView(view, counted.layout, built, edge);
+    chart = { layout, markers: markersInView(counted.markers, boundary, column, { down, count: layout.rows }) };
     kept.set(view.id, chart);
   }
   return chart;

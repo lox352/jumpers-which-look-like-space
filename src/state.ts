@@ -1,4 +1,4 @@
-import { BackNeck, Construction, constructions } from "./garment/garment";
+import { BackNeck, Construction, Direction, constructions } from "./garment/garment";
 import { Gauge, defaultGauge, gaugeAllowed, sizes } from "./garment/sizes";
 import { MilkyWayStyle } from "./sky/chart";
 import { ProjectionKind, UnderArms } from "./sky/projection";
@@ -34,6 +34,13 @@ export interface Design {
    * nothing, stays level, stitch for stitch (see projects.ts).
    */
   backNeck: BackNeck;
+  /**
+   * Which way it is knitted: from the neck down, or from the hem and the
+   * cuffs up. The same jumper either way, the same stitches in the same
+   * colours; only the order they are knitted in differs, and so its chart and
+   * its steps. A design that says nothing is knitted from the top.
+   */
+  direction: Direction;
   /** The tension, stitches and rounds to 10cm. */
   gauge: Gauge;
   projection: ProjectionKind;
@@ -63,6 +70,7 @@ export const defaultDesign: Design = {
   construction: "round",
   size: "106",
   backNeck: "raised",
+  direction: "down",
   gauge: defaultGauge,
   projection: "radial",
   underArms: "both",
@@ -90,6 +98,7 @@ export const toAddress = (d: Design) => {
   p.set("yoke", d.construction);
   p.set("size", d.size);
   p.set("neck", d.backNeck);
+  if (d.direction === "up") p.set("knit", "up");
   if (d.gauge.stitches !== defaultGauge.stitches || d.gauge.rows !== defaultGauge.rows) p.set("gauge", `${d.gauge.stitches}x${d.gauge.rows}`);
   p.set("cast", d.projection);
   if (d.underArms !== "both") p.set("arms", d.underArms);
@@ -127,6 +136,8 @@ export const fromAddress = (text: string): Partial<Design> => {
   if (size && sizes.some((s) => s.id === size)) out.size = size;
   const neck = p.get("neck");
   if (neck === "level" || neck === "raised") out.backNeck = neck;
+  const knitted = p.get("knit");
+  if (knitted === "up" || knitted === "down") out.direction = knitted;
   const [stitches, rows] = (p.get("gauge") ?? "").split("x").map(Number);
   if (gaugeAllowed({ stitches, rows })) out.gauge = { stitches, rows };
   const cast = p.get("cast");

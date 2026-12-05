@@ -67,8 +67,12 @@ export function App() {
     const d = designAt(kept);
     const standard = d.gauge.stitches === defaultGauge.stitches && d.gauge.rows === defaultGauge.rows;
     if (!oldProgress(d.construction, d.size, d.gauge, standard)) return here();
-    window.history.replaceState(null, "", `#${kept}`);
-    return kept;
+    // As it was knitted then: every jumper had a level neck.
+    const address = new URLSearchParams(kept);
+    if (!address.has("neck")) address.set("neck", "level");
+    const then = address.toString();
+    window.history.replaceState(null, "", `#${then}`);
+    return then;
   });
   // Each arrival by the address - a link followed, back or forward - starts the page afresh.
   const [arrival, setArrival] = useState(0);

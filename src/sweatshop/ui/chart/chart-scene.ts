@@ -1,6 +1,6 @@
 import { Stitch } from "../../pattern/Stitch";
 import { makesTwo } from "../../pattern/kinds";
-import type { ChartLayout } from "../../reading/layout";
+import { type ChartLayout, rowName } from "../../reading/layout";
 import { type ColumnIndex, type Joins, type RowIndex, indexColumns, indexRows, joinsOf } from "./column-window";
 import { joinedBy } from "../../reading/neighbours";
 import { type Face, type Hold, type Join, type Turn, markAt } from "./chart-marks";
@@ -20,7 +20,9 @@ export interface NeedleRule {
 
 /**
  * Which rows get a number down the right-hand edge, the row's own number,
- * which is what the knitting calls its rounds; see chartRows.
+ * which is what the knitting calls its rounds; see chartRows. From the bottom
+ * up each piece counts its own rounds from its cast-on, and a row is numbered
+ * by its name, not its place on the chart: see rowName.
  *
  * Every fifth, each piece's first and the chart's last - and both rows a
  * change of needles falls between, so the line across the chart can be named
@@ -38,7 +40,7 @@ export const numberedRows = (layout: ChartLayout, needleChanges: NeedleRule[] = 
   first.forEach((row) => named.add(row));
   const out: number[] = [];
   for (let row = 1; row <= layout.rows; row++) {
-    if (row % emphasis === 0 || row === 1 || row === layout.rows || named.has(row)) out.push(row);
+    if (rowName(layout, row) % emphasis === 0 || row === 1 || row === layout.rows || named.has(row)) out.push(row);
   }
   return out;
 };

@@ -19,7 +19,8 @@ export interface Stitch {
    *
    * The first part is as long as the stitch's consumption: one for a knit,
    * two for a k2tog, none for an increase, a cast-on or a picked-up stitch.
-   * A "hold" step takes one too: the stitch it slips onto the holder.
+   * A "hold" step takes one too: the stitch it slips onto the holder; a
+   * "graft" step two, the held stitches it joins.
    * The last entry is the stitch worked just before it, which the yarn runs
    * on from - absent only where the yarn starts, at the very first cast-on
    * stitch and at the first stitch of a piece begun with new yarn.
@@ -53,7 +54,7 @@ export interface Stitch {
    * the size changed to.
    */
   needles?: number;
-  /** A "hold" or "resume" step: which holder. */
+  /** A "hold", "resume" or "graft" step: which holder - for a graft, the one its second stitch is on. */
   holder?: string;
   /**
    * A "resume" step: how many stitches it takes back up. A "hold" step is one

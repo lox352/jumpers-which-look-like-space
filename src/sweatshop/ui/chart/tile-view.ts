@@ -14,6 +14,7 @@ import {
 import { scrollAcross, scrollsFromRight } from "./scroll-corner";
 import { type ColumnMap, LiveColumns, LiveRows, type RowMap, everyColumn, everyRow, mapOf, rowMapOf, rowsWithin } from "./column-window";
 import type { Palette } from "../../reading/palette";
+import { rowName } from "../../reading/layout";
 import { torn } from "./zoom";
 import { type Course, type Places, absorb, blockNear, boxAt, middleLine } from "./scroll-model";
 import { farOff as glideFarOff } from "./glide";
@@ -2778,10 +2779,12 @@ export class TileView {
       let label = this.rulerLabels.get(row);
       if (!label) {
         label = document.createElement("span");
-        label.textContent = String(row);
         ruler.appendChild(label);
         this.rulerLabels.set(row, label);
       }
+      // A row's name, not its place on the chart: from the bottom up each piece counts its own rounds. A new layout may name it afresh.
+      const name = String(rowName(scene.layout, row));
+      if (label.textContent !== name) label.textContent = name;
       // Moved, not laid out again: the middle of its row.
       label.style.translate = `0px ${places.start[row] + places.size[row] / 2}px`;
     }

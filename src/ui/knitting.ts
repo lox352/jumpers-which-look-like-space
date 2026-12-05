@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { Garment, Kind, Stitch } from "../garment/garment";
+import { Garment, Kind, Stitch, graftsOf } from "../garment/garment";
 import { BEAD_SIZES, BEAD_TONES, Bead } from "../sky/chart";
 import { Stretch, straighten } from "../sky/embroidery";
 
@@ -148,7 +148,15 @@ export const buildKnitting = (g: Garment, positions: Float32Array, f: Frames): K
       const span = Math.hypot(positions[3 * bi] - positions[3 * bj], positions[3 * bi + 1] - positions[3 * bj + 1], positions[3 * bi + 2] - positions[3 * bj + 2]);
       if (span > 4 * g.stitchCm) continue;
       quads.push(i, j, bj, bi);
+      // Over a decrease the quad's foot skips the stitch it takes in: the sliver between them filled, a quad of three corners.
+      for (let m = bi + 1; m < bj && bj - bi <= 3 && g.round[bj] === g.round[bi]; m++) quads.push(bi, m, m + 1, m + 1);
     }
+  }
+  // Knitted from the bottom up, nothing is knitted across an underarm: it is grafted, and the backing runs across the graft.
+  const pairs = graftsOf(g);
+  for (let k = 0; k + 1 < pairs.length; k++) {
+    const [b, s] = pairs[k], [nb, ns] = pairs[k + 1];
+    if (nb === b + 1 && g.round[nb] === g.round[b]) quads.push(b, nb, ns, s);
   }
   const backPositions = new Float32Array(quads.length * 3 * 1.5);
   const backColours = new Float32Array(quads.length * 3 * 1.5);

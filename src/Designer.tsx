@@ -7,10 +7,11 @@ import { fromTheAxis, outermost, prepare, radial, sheetsOf } from "./sky/project
 import { fold } from "./sky/fold";
 import { Matrix, Vector, apply, axisAngle, multiply, mirrorOf, orthonormalise, presets, transpose } from "./sky/rotation";
 import { constellationAt } from "./sky/constellation";
-import { PIECE_NAMES, roundNumber } from "./pattern/instructions";
+import { stitchWhere } from "./pattern/sweatshop";
 import { Design, keep, toAddress } from "./state";
 import { Chart } from "./ui/Chart";
 import { Stretch, embroider, threadMetres } from "./sky/embroidery";
+import { carryEmbroidery, carrySky, carryThrees, twinOf } from "./sky/twins";
 import { asHex, raDec, testColours } from "./sky/testSphere";
 import { SkyGlobe } from "./ui/SkyGlobe";
 import { SkyFromPlace } from "./ui/SkyFromPlace";
@@ -18,7 +19,7 @@ import { DragMode, Facing, Sides, Stage } from "./ui/Stage";
 import { frames } from "./ui/knitting";
 import type { SpreadKind, SpreadReply, SpreadRequest } from "./sky/spread.worker";
 import { useBody } from "./ui/useBody";
-import { PROJECTIONS, SLEEVES, YOKES, whereWords } from "./ui/words";
+import { DIRECTIONS, PROJECTIONS, SLEEVES, YOKES, whereWords } from "./ui/words";
 import { freeze } from "./jumpers/pack";
 import { Project, oldProgress, startProject, tookIn } from "./jumpers/projects";
 import { StartSheet } from "./ui/StartSheet";
@@ -58,13 +59,19 @@ export function Designer({ initial, projects, onHome, onStarted, onReset }: Prop
   const [facing, setFacing] = useState<Facing>();
   const [showBody, setShowBody] = useState(true);
 
-  // The knitting, and where it lies on a body.
-  const { entry, standard, garment, positions, isSettled, shapeKnown, mannequin } = useBody(design.construction, design.size, design.gauge, design.backNeck);
+  /*
+   * The knitting, and where it lies on a body. The sky is laid on its shape,
+   * the jumper from the top down, and carried over stitch by stitch to the
+   * one knitted, if that is knitted from the bottom up: see sky/twins.
+   */
+  const { entry, standard, shape, shapePositions, garment, positions, isSettled, shapeKnown, mannequin } = useBody(
+    design.construction, design.size, design.gauge, design.backNeck, design.direction,
+  );
 
   const stitchFrames = useMemo(() => (garment && positions ? frames(garment, positions) : undefined), [garment, positions]);
 
   // Which way each stitch looks.
-  const radialDirections = useMemo(() => (garment && positions ? radial(garment, positions) : undefined), [garment, positions]);
+  const radialDirections = useMemo(() => (shape && shapePositions ? radial(shape, shapePositions) : undefined), [shape, shapePositions]);
   // The even and conformal projections are worked out away from the page: see spread.worker.
   const spreadKind: SpreadKind | undefined = design.projection === "even" || design.projection === "conformal" ? design.projection : undefined;
   const [spread, setSpread] = useState<{ for: Float32Array; kind: SpreadKind; directions: Float32Array }>();
@@ -72,8 +79,8 @@ export function Designer({ initial, projects, onHome, onStarted, onReset }: Prop
   const worker = useRef<Worker>();
   const requestId = useRef(0);
   useEffect(() => {
-    if (!spreadKind || !garment || !positions) return;
-    if (spread?.for === positions && spread.kind === spreadKind) return;
+    if (!spreadKind || !shape || !shapePositions) return;
+    if (spread?.for === shapePositions && spread.kind === spreadKind) return;
     worker.current ??= new Worker(new URL("./sky/spread.worker.ts", import.meta.url), { type: "module" });
     const id = ++requestId.current;
     setSpreadProgress(0);
@@ -82,51 +89,56 @@ export function Designer({ initial, projects, onHome, onStarted, onReset }: Prop
       if (e.data.id !== requestId.current) return;
       if ("progress" in e.data) setSpreadProgress(e.data.progress);
       else {
-        setSpread({ for: positions, kind: spreadKind, directions: e.data.directions });
+        setSpread({ for: shapePositions, kind: spreadKind, directions: e.data.directions });
         setSpreadProgress(undefined);
       }
     };
     w.addEventListener("message", listen);
-    const request: SpreadRequest = { id, kind: spreadKind, construction: design.construction, size: design.size, gauge: design.gauge, wrist: entry?.wrist, backNeck: design.backNeck, positions: positions.slice() };
+    const request: SpreadRequest = { id, kind: spreadKind, construction: design.construction, size: design.size, gauge: design.gauge, wrist: entry?.wrist, backNeck: design.backNeck, positions: shapePositions.slice() };
     w.postMessage(request, [request.positions.buffer]);
     return () => w.removeEventListener("message", listen);
-  }, [spreadKind, garment, positions, design.construction, design.size, design.gauge, design.backNeck, entry, spread]);
+  }, [spreadKind, shape, shapePositions, design.construction, design.size, design.gauge, design.backNeck, entry, spread]);
   useEffect(() => () => worker.current?.terminate(), []);
 
   const projection = useMemo(() => {
-    if (!garment || !positions || !radialDirections) return undefined;
-    const once = design.underArms === "once" ? fromTheAxis(garment, positions) : undefined;
-    if (spreadKind && spread?.for === positions && spread.kind === spreadKind) {
+    if (!shape || !shapePositions || !radialDirections) return undefined;
+    const once = design.underArms === "once" ? fromTheAxis(shape, shapePositions) : undefined;
+    if (spreadKind && spread?.for === shapePositions && spread.kind === spreadKind) {
       // Each sleeve's sky comes cut down its underarm: folded there unless the design keeps the seam.
       const folded = design.sleeves !== "seam";
-      return prepare(folded ? fold(garment, spread.directions.slice()) : spread.directions, { sheets: sheetsOf(garment, folded), once });
+      return prepare(folded ? fold(shape, spread.directions.slice()) : spread.directions, { sheets: sheetsOf(shape, folded), once });
     }
-    return prepare(radialDirections, { shows: outermost(garment, positions, radialDirections), once });
-  }, [garment, positions, radialDirections, spreadKind, spread, design.underArms, design.sleeves]);
+    return prepare(radialDirections, { shows: outermost(shape, shapePositions, radialDirections), once });
+  }, [shape, shapePositions, radialDirections, spreadKind, spread, design.underArms, design.sleeves]);
   const spreadPending = !!spreadKind && spreadProgress !== undefined;
   // Whether the sky on the knitting is the one chosen, laid on the jumper as it lies on its body: only then can it be started.
-  const skyReady = shapeKnown && !!projection && (!spreadKind || (!!spread && spread.for === positions && spread.kind === spreadKind));
+  const skyReady = shapeKnown && !!projection && (!spreadKind || (!!spread && spread.for === shapePositions && spread.kind === spreadKind));
 
   const sky = useMemo(
     () =>
-      garment && projection
-        ? chartSky(garment, projection.directions, projection.beads, {
+      shape && garment && projection
+        ? carrySky(garment, chartSky(shape, projection.directions, projection.beads, {
           rotation: design.rotation, mirrored: design.mirrored, magnitudeLimit: design.magnitudeLimit, milkyWay: design.milkyWay, outline: design.outline,
-        }, projection.once)
+        }, projection.once))
         : undefined,
-    [garment, projection, design.rotation, design.mirrored, design.magnitudeLimit, design.milkyWay, design.outline],
+    [shape, garment, projection, design.rotation, design.mirrored, design.magnitudeLimit, design.milkyWay, design.outline],
   );
 
-  const embroidery = useMemo(
-    () => (design.embroidery && garment && positions && projection ? embroider(garment, positions, projection.beads, design.rotation, design.mirrored, projection.once) : undefined),
-    [design.embroidery, garment, positions, projection, design.rotation, design.mirrored],
+  // The embroidery, laid on the shape and carried over to the knitting, as the sky is.
+  const embroiderAll = useCallback(
+    () => (shape && garment && shapePositions && projection
+      ? carryEmbroidery(garment, embroider(shape, shapePositions, projection.beads, design.rotation, design.mirrored, projection.once))
+      : undefined),
+    [shape, garment, shapePositions, projection, design.rotation, design.mirrored],
   );
+  const embroidery = useMemo(() => (design.embroidery ? embroiderAll() : undefined), [design.embroidery, embroiderAll]);
   const noLines = useMemo(() => [] as Stretch[], []);
   const noBeads = useMemo(() => [] as Bead[], []);
 
-  // Where in the sky a stitch looks, and the constellation there.
-  const skyAt = useCallback((s: number) => {
-    if (!projection || s < 0) return undefined;
+  // Where in the sky a stitch looks, and the constellation there: its twin's, knitted from the bottom up.
+  const skyAt = useCallback((stitch: number) => {
+    if (!projection || !garment || stitch < 0) return undefined;
+    const s = twinOf(garment, stitch);
     const d = projection.directions;
     if (!d[3 * s] && !d[3 * s + 1] && !d[3 * s + 2]) return undefined;
     const v = apply(multiply(design.rotation, mirrorOf(design.mirrored)), [d[3 * s], d[3 * s + 1], d[3 * s + 2]]);
@@ -136,7 +148,7 @@ export function Designer({ initial, projects, onHome, onStarted, onReset }: Prop
       constellation: constellationAt(...v)?.name,
       at: `${h}h ${String(m).padStart(2, "0")}m, ${dec >= 0 ? "+" : "−"}${Math.abs(Math.round(dec))}°`,
     };
-  }, [projection, design.rotation, design.mirrored]);
+  }, [projection, garment, design.rotation, design.mirrored]);
   const constellationOf = useCallback((s: number) => {
     const sky = skyAt(s);
     return sky?.constellation && `${sky.constellation}, looking out at ${sky.at}`;
@@ -147,8 +159,10 @@ export function Designer({ initial, projects, onHome, onStarted, onReset }: Prop
 
   // The test sphere, in the sky's place.
   const testSphere = useMemo(
-    () => (design.testSphere && garment && projection ? testColours(garment, projection.directions, design.rotation, design.mirrored) : undefined),
-    [design.testSphere, garment, projection, design.rotation, design.mirrored],
+    () => (design.testSphere && shape && garment && projection
+      ? carryThrees(garment, testColours(shape, projection.directions, design.rotation, design.mirrored))
+      : undefined),
+    [design.testSphere, shape, garment, projection, design.rotation, design.mirrored],
   );
   const testHex = useMemo(() => (testSphere ? asHex(testSphere) : undefined), [testSphere]);
 
@@ -188,27 +202,29 @@ export function Designer({ initial, projects, onHome, onStarted, onReset }: Prop
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string>();
   const start = useCallback((name: string, progress = 0) => {
-    if (!skyReady || !garment || !positions || !projection || !sky) return;
+    if (!skyReady || !garment || !projection || !sky) return;
     try {
-      const lines = embroidery ?? embroider(garment, positions, projection.beads, design.rotation, design.mirrored, projection.once);
-      const knitting = freeze(garment, sky.yarn, sky.beads, lines, projection.directions, design.rotation, design.mirrored);
+      const lines = embroidery ?? embroiderAll();
+      if (!lines) return;
+      const knitting = freeze(garment, sky.yarn, sky.beads, lines, carryThrees(garment, projection.directions), design.rotation, design.mirrored);
       const project = startProject({ name, design: toAddress({ ...design, testSphere: false }), garment, knitting, progress, at: whereWords(garment, progress) });
       onStarted(project.id);
     } catch (e) {
       setStartError(e instanceof Error ? e.message : String(e));
     }
-  }, [skyReady, garment, positions, projection, sky, embroidery, design, onStarted]);
+  }, [skyReady, garment, projection, sky, embroidery, embroiderAll, design, onStarted]);
 
   // Knitting followed before jumpers were kept as jumpers, for this design: kept now as a jumper of its own.
+  // Every jumper then was knitted from the top down, with a level neck.
   const takingIn = useRef(false);
   useEffect(() => {
-    if (takingIn.current || !skyReady || projects.length > 0) return;
+    if (takingIn.current || !skyReady || projects.length > 0 || design.direction !== "down" || design.backNeck !== "level") return;
     const was = oldProgress(design.construction, design.size, design.gauge, standard);
     if (!was) return;
     takingIn.current = true;
     tookIn();
     start("My jumper", was);
-  }, [skyReady, projects.length, design.construction, design.size, design.gauge, standard, start]);
+  }, [skyReady, projects.length, design.direction, design.backNeck, design.construction, design.size, design.gauge, standard, start]);
 
   const [copied, setCopied] = useState(false);
   const share = () => {
@@ -266,8 +282,7 @@ export function Designer({ initial, projects, onHome, onStarted, onReset }: Prop
                   <button className="knit-close" onClick={() => setPicked(-1)} aria-label="Close">×</button>
                   <strong>{pickedSky?.constellation ?? (pickedSky ? "Between the constellations" : "Ribbing: no sky")}</strong>
                   <span className="quiet">
-                    {PIECE_NAMES[garment.rounds[garment.round[picked]].piece]}, round {roundNumber(garment, garment.round[picked])}, stitch{" "}
-                    {picked - garment.rounds[garment.round[picked]].start + 1}
+                    {stitchWhere(garment, picked)}
                     {pickedSky && ` · looking out at ${pickedSky.at}`}
                   </span>
                 </div>
@@ -498,7 +513,13 @@ export function Designer({ initial, projects, onHome, onStarted, onReset }: Prop
 
           <section className="block">
             <h2><span className="step">6</span>Knitting it</h2>
-            <p className="note first">
+            <div className="segmented wide" role="group" aria-label="Which way it is knitted">
+              {DIRECTIONS.map((d) => (
+                <button key={d.id} aria-pressed={design.direction === d.id} onClick={() => update({ direction: d.id })}>{d.name}</button>
+              ))}
+            </div>
+            <p className="note">{DIRECTIONS.find((d) => d.id === design.direction)!.note}</p>
+            <p className="note">
               The <button className="link" onClick={() => setView("chart")}>chart</button> has every stitch. Start knitting it,
               and it is kept as a jumper of its own: its stitches written down as they are, to follow round a stitch at a time,
               with what to buy and how to finish it.

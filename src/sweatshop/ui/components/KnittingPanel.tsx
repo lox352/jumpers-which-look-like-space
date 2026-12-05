@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo } from "react";
 import { Stitch } from "../../pattern/Stitch";
 import { doneWith, worksDoubleStitch } from "../../reading/spans";
 import {
+  Position,
   Run,
   RoundIndex,
   currentRun,
@@ -40,6 +41,19 @@ interface KnittingPanelProps {
    * RoundIndex.alone): a jumper's bead, and how to put it on.
    */
   aloneNote?: (id: number) => { said: string; how: React.ReactNode } | undefined;
+  /**
+   * What a pattern says of a step in its own words, where the panel's own
+   * would not fit it: a sweater knitted from the bottom up puts its sleeves
+   * on hold, and takes them up again, for reasons of its own. See StepWords.
+   */
+  stepNote?: (step: Stitch, position: Position) => StepWords | undefined;
+}
+
+/** A step in a pattern's own words: its heading, how to do it, and what the button says once it is done. */
+export interface StepWords {
+  heading: string;
+  how: React.ReactNode;
+  done?: string;
 }
 
 /**
@@ -214,6 +228,39 @@ const ResumeStep: React.FC<{ count: number; piece: string; to?: number; from?: n
   </div>
 );
 
+/** Two needles' stitches drawn together by a strand of yarn. */
+const GraftSwatch: React.FC = () => (
+  <svg className="key-swatch" width="24" height="24" viewBox="0 0 1 1" aria-hidden="true">
+    <path d="M0.1 0.3H0.9M0.1 0.7H0.9M0.25 0.3C0.25 0.55 0.45 0.45 0.45 0.7M0.55 0.3C0.55 0.55 0.75 0.45 0.75 0.7" className="key-join" />
+  </svg>
+);
+
+/**
+ * Grafting held stitches to held stitches, in Kitchener stitch: how a
+ * sweater knitted from the bottom up closes its underarms, once the rest is
+ * knitted.
+ */
+const GraftStep: React.FC<{ count: number; piece: string }> = ({ count, piece }) => (
+  <div className="knitting-step">
+    <StepHeading symbol={<GraftSwatch />}>Graft {count} stitches</StepHeading>
+    <span className="quiet">
+      Put the {count} stitches held for the {piece.toLowerCase()} on one needle,
+      and the {count} held opposite them on another. Hold the two needles side by
+      side, wrong sides together, and with a long tail of yarn on a tapestry
+      needle graft them stitch for stitch in Kitchener stitch: on the front needle
+      knitwise off, purlwise on; on the back, purlwise off, knitwise on.
+    </span>
+  </div>
+);
+
+/** A step in a pattern's own words: see StepWords. */
+const OwnStep: React.FC<{ words: StepWords; symbol: React.ReactNode }> = ({ words, symbol }) => (
+  <div className="knitting-step">
+    <StepHeading symbol={symbol}>{words.heading}</StepHeading>
+    <span className="quiet">{words.how}</span>
+  </div>
+);
+
 /** The work turned round, as the chart draws a short row's end. */
 const TurnSwatch: React.FC = () => (
   <svg className="key-swatch" width="24" height="24" viewBox="0 0 1 1" aria-hidden="true">
@@ -332,6 +379,7 @@ const KnittingPanel: React.FC<KnittingPanelProps> = ({
   onOpenKey,
   makeOnesAtMarkers,
   aloneNote,
+  stepNote,
 }) => {
   const position = positionOf(stitches, progress, index);
   const run = currentRun(stitches, progress, index);
@@ -445,9 +493,18 @@ const KnittingPanel: React.FC<KnittingPanelProps> = ({
     position.needlesNext !== undefined ||
     position.holdNext ||
     position.resumeNext ||
+    position.graftNext ||
     position.turnNext ||
     position.markerNext
   ) {
+    const nextStep = position.nextStitchId === undefined ? undefined : stitches[position.nextStitchId];
+    const own = nextStep && stepNote?.(nextStep, position);
+    const symbol = position.holdNext ? <HoldSwatch />
+      : position.resumeNext ? <ResumeSwatch />
+        : position.graftNext ? <GraftSwatch />
+          : position.markerNext ? <MarkerSwatch />
+            : position.turnNext ? <TurnSwatch />
+              : position.joinNext ? <JoinArrow /> : <NeedlesSwatch />;
     return (
       <div className="knitting-panel">
         <div className="knitting-bar" aria-hidden="true">
@@ -466,8 +523,14 @@ const KnittingPanel: React.FC<KnittingPanelProps> = ({
           </svg>
         </button>
         <p className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">
-          {position.holdNext
+          {own
+            ? position.graftNext
+              ? `${own.heading}.`
+              : `${where}, stitch ${position.stitchInRound}. ${own.heading}.`
+            : position.holdNext
             ? `${where}, stitch ${position.stitchInRound}. Put ${position.holdNext.count} stitches on hold.`
+            : position.graftNext
+              ? `Graft ${position.graftNext.count} stitches.`
             : position.markerNext
               ? `${where}, stitch ${position.stitchInRound}. ${position.markerNext.removed ? "Take off" : "Place"} the marker for ${position.markerNext.marker}.`
               : position.resumeNext
@@ -478,12 +541,16 @@ const KnittingPanel: React.FC<KnittingPanelProps> = ({
                   ? `${where} done. Join in the round.`
                   : `${where} done. Change to ${position.needlesNext}mm needles.`}
         </p>
-        {position.holdNext ? (
+        {own ? (
+          <OwnStep words={own} symbol={symbol} />
+        ) : position.holdNext ? (
           <HoldStep
             count={position.holdNext.count}
             piece={pieceLabel(position.holdNext.holder)}
             wrap={position.holdNext.wrap}
           />
+        ) : position.graftNext ? (
+          <GraftStep count={position.graftNext.count} piece={pieceLabel(position.graftNext.holder)} />
         ) : position.markerNext ? (
           <MarkerStep {...position.markerNext} />
         ) : position.resumeNext ? (
@@ -512,10 +579,14 @@ const KnittingPanel: React.FC<KnittingPanelProps> = ({
             variant="primary"
             size="lg"
             className="knitting-go"
-            onClick={() => setProgress(position.holdNext?.last ?? progress + 1)}
+            onClick={() => setProgress(position.holdNext?.last ?? position.graftNext?.last ?? progress + 1)}
           >
-            {position.holdNext
+            {own?.done
+              ? own.done
+              : position.holdNext
               ? "Held: carry on"
+              : position.graftNext
+                ? "Grafted: carry on"
               : position.markerNext
                 ? position.markerNext.removed
                   ? "Taken off: carry on"

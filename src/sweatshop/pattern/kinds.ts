@@ -29,7 +29,7 @@ export type Family = "castOn" | "work" | "increase" | "split" | "decrease" | "sl
 /** What a kind costs a knitter, as the knitting time counts it: see projects/timing/model. */
 export type Effort =
   | "castOn" | "knit" | "purl" | "tbl" | "decrease" | "doubleDecrease" | "makeOne" | "kfb" | "pickUp" | "bindOff"
-  | "join" | "hold" | "resume" | "needles" | "turn";
+  | "join" | "hold" | "resume" | "needles" | "turn" | "graft";
 
 /**
  * A move on the needles: what a recipe is written in. Close to the abstract
@@ -125,6 +125,8 @@ export const kinds: Record<KindId, Kind> = {
   hold: kind("step", "hold", "take(1) slip", "put stitches on hold", { effort: "hold" }),
   resume: kind("step", "resume", "", "take up the held stitches", { effort: "resume" }),
   turn: kind("step", "german", "", "turn and make a double stitch", { effort: "turn" }),
+  // Two held loops, one off each holder, joined by a loop of yarn drawn through both and fastened off: a run of them is said as one, "graft 12 stitches" (see reading/spans).
+  graft: kind("step", "kitchener", "take(2) finish", "graft", { effort: "graft" }),
   marker: kind("step", "marker", "", "place a marker"),
 };
 

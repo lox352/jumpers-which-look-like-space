@@ -32,6 +32,14 @@ export interface SweaterStitches {
   roundHeight: number;
   /** The knitting as the physics sees it, its rounds worked from each piece's seam: see pattern/knitting. */
   knitting: Knitting;
+  /**
+   * Knitted from the bottom up: each piece begun with a cast-on of its own -
+   * the sleeves, then the body - and all of them joined into the last, the
+   * yoke, which ends at the neck. Its chart is the yoke over the rest (see
+   * reading/layout's layOutUp), each piece counts its own rounds (upRows),
+   * and its views are a chart for each piece and the whole (reading/views).
+   */
+  bottomUp?: boolean;
 }
 
 /**
