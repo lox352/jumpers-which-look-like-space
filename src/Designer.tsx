@@ -15,7 +15,7 @@ import { Stretch, embroider, threadMetres } from "./sky/embroidery";
 import { asHex, raDec, testColours } from "./sky/testSphere";
 import { SkyGlobe } from "./ui/SkyGlobe";
 import { SkyFromPlace } from "./ui/SkyFromPlace";
-import { DragMode, Stage } from "./ui/Stage";
+import { DragMode, Facing, Sides, Stage } from "./ui/Stage";
 import { frames } from "./ui/knitting";
 import type { SpreadKind, SpreadReply, SpreadRequest } from "./sky/spread.worker";
 import { useBody } from "./ui/useBody";
@@ -54,6 +54,7 @@ export function Designer({ initial, projects, onHome, onStarted }: Props) {
 
   const [view, setView] = useState<"body" | "chart" | "pattern">("body");
   const [drag, setDrag] = useState<DragMode>("sky");
+  const [facing, setFacing] = useState<Facing>();
   const [showBody, setShowBody] = useState(true);
 
   // The knitting, and where it lies on a body.
@@ -180,6 +181,8 @@ export function Designer({ initial, projects, onHome, onStarted }: Props) {
   }, [sky]);
   const floatReport = useMemo(() => (garment && sky ? floats(garment, sky.yarn) : undefined), [garment, sky]);
   const yarnMetres = useMemo(() => (garment && sky ? metres(garment, sky.yarn) : undefined), [garment, sky]);
+  // Where the sky's north pole lies on the jumper: what goes to it, back through the turn and the mirror.
+  const pole = useMemo((): Vector => apply(mirrorOf(design.mirrored), [design.rotation[6], design.rotation[7], design.rotation[8]]), [design.rotation, design.mirrored]);
   const activePreset = presets.find((p) => p.matrix.every((v, k) => Math.abs(v - design.rotation[k]) < 1e-3));
 
   // Starting it: its knitting written down, as it is now.
@@ -255,7 +258,9 @@ export function Designer({ initial, projects, onHome, onStarted }: Props) {
                 mannequin={isSettled ? mannequin : undefined}
                 showBody={showBody}
                 drag={drag}
+                pole={pole}
                 onTurn={turn}
+                facing={facing}
                 onPick={setPicked}
                 picked={picked}
               />
@@ -278,6 +283,7 @@ export function Designer({ initial, projects, onHome, onStarted }: Props) {
                 </div>
               </div>
               <div className="overlay top-right">
+                <Sides onFace={setFacing} />
                 {isSettled && (
                   <label className="check">
                     <input type="checkbox" checked={showBody} onChange={(e) => setShowBody(e.target.checked)} />
@@ -287,8 +293,8 @@ export function Designer({ initial, projects, onHome, onStarted }: Props) {
               </div>
               <p className="overlay bottom-left hint">
                 {drag === "sky"
-                  ? "Drag across the jumper to turn the sky inside it, or twist two fingers on it to turn the sky round. Right-drag to look round."
-                  : "Drag to look round the jumper. Scroll or pinch to come closer."}
+                  ? "Drag across the jumper to spin the sky inside it about its poles; alt-drag, or two fingers, to turn it any way. Shift-drag to look round, right-drag to move the jumper."
+                  : "Drag to look round the jumper, right-drag or two fingers to move it. Scroll or pinch to come closer; shift-drag spins the sky."}
                 {!isSettled && " Drawn, not settled on a body: no shape has been settled for this one yet."}
               </p>
               {spreadPending && (

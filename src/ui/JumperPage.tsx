@@ -7,7 +7,7 @@ import { Design, designAt, toAddress } from "../state";
 import { Project, fingerprintOf, linkOf, loadKnitting, removeProject, safariTab, updateProject } from "../jumpers/projects";
 import { Chart } from "./Chart";
 import { Finishing, MadeOf } from "./Makings";
-import { Stage } from "./Stage";
+import { Facing, Sides, Stage } from "./Stage";
 import { frames } from "./knitting";
 import { useBody } from "./useBody";
 import { PROJECTIONS, YOKES, knittedShare, skyWords } from "./words";
@@ -105,6 +105,7 @@ export function JumperPage({ project, tab, onTab, onHome, onCopy }: Props) {
   const [picked, setPicked] = useState(-1);
 
   const [copied, setCopied] = useState<string>();
+  const [facing, setFacing] = useState<Facing>();
   const copyLink = () => {
     const link = linkOf({ ...project, progress, step: stepAt });
     if (!link) return;
@@ -204,6 +205,7 @@ export function JumperPage({ project, tab, onTab, onHome, onCopy }: Props) {
                   showBody={showBody}
                   drag="view"
                   onTurn={() => undefined}
+                  facing={facing}
                   onPick={setPicked}
                   picked={picked}
                 />
@@ -218,6 +220,7 @@ export function JumperPage({ project, tab, onTab, onHome, onCopy }: Props) {
                   </div>
                 )}
                 <div className="overlay top-right">
+                  <Sides onFace={setFacing} />
                   {isSettled && (
                     <label className="check">
                       <input type="checkbox" checked={showBody} onChange={(e) => setShowBody(e.target.checked)} />
@@ -226,7 +229,7 @@ export function JumperPage({ project, tab, onTab, onHome, onCopy }: Props) {
                   )}
                 </div>
                 <p className="overlay bottom-left hint">
-                  {done ? "All of it knitted." : progress > 0 ? `In colour, what is knitted: ${shareWords}. The rest is pale until it is.` : "Nothing knitted yet: it is pale until it is."} Drag to look round it.
+                  {done ? "All of it knitted." : progress > 0 ? `In colour, what is knitted: ${shareWords}. The rest is pale until it is.` : "Nothing knitted yet: it is pale until it is."} Drag to look round it, right-drag or two fingers to move it.
                 </p>
               </>
             )

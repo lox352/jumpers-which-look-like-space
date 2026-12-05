@@ -38,9 +38,13 @@ To be served at <https://jumpers.whichlooklike.space>.
   in the same piece, the same way down it and the same way round. Nothing
   has to be settled again, so no server is needed. The pattern names a wool
   and needles to start from for that tension.
-- **Sky:** drag on the jumper, or on the front and back globes, to turn the
-  sky; on a touch screen, twist two fingers on the jumper to turn it about
-  your line of sight (in "the view", two fingers come closer instead); or start from a preset (the galaxy round the chest, Polaris at the
+- **Sky:** drag on the jumper to spin the sky about its poles, as it turns
+  over a night; alt-drag, or two fingers on a touch screen (their twist and
+  their moving together), turn it any way, as does dragging the front and
+  back globes. Shift-drag looks round instead, and the right or middle
+  button, or two fingers in "the view", moves the jumper across the view;
+  Front, Side and Back turn the view there and put the jumper back in the
+  middle of it. Or start from a preset (the galaxy round the chest, Polaris at the
   neck, Orion on the heart and others). Or take the sky over a place at a
   time, as the hat site does: find the place by name (sixty thousand towns
   from Wikidata, loaded when first searched), type its coordinates or use

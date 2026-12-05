@@ -15,6 +15,30 @@ import { Frames, Knitting, buildKnitting } from "./knitting";
 
 export type DragMode = "sky" | "view";
 
+/** Which way to look at the jumper from, about its middle; `at` tells one ask from the next. */
+export interface Facing { yaw: number; at: number }
+
+const SIDES = [
+  { label: "Front", yaw: 0 },
+  { label: "Side", yaw: Math.PI / 2 },
+  { label: "Back", yaw: Math.PI },
+];
+
+/** Front, side and back: the view turned there, and the jumper back in the middle of it. */
+export function Sides({ onFace }: { onFace: (facing: Facing) => void }) {
+  return (
+    <div className="segmented small" role="group" aria-label="Look at the jumper from">
+      {SIDES.map((side) => (
+        <button key={side.label} onClick={() => onFace({ yaw: side.yaw, at: Date.now() })}>{side.label}</button>
+      ))}
+    </div>
+  );
+}
+
+// Where the view looks, and from how high, at first and when it is turned to a side.
+const MIDDLE = new THREE.Vector3(0, -4, 0);
+const PITCH = Math.atan2(8, 250);
+
 interface Props {
   garment: Garment;
   positions: Float32Array;
@@ -31,8 +55,12 @@ interface Props {
   mannequin?: Mannequin;
   showBody: boolean;
   drag: DragMode;
+  /** Where the sky's north pole lies, from the middle of the jumper, in the jumper's frame. */
+  pole?: Vector;
   /** The sky turned about an axis in the jumper's frame, by an angle in radians, as content on the jumper moves. */
   onTurn: (axis: Vector, angle: number) => void;
+  /** Turn the view to a side, when this changes. */
+  facing?: Facing;
   onDragging?: (dragging: boolean) => void;
   /** A stitch tapped or clicked, or -1 for none. */
   onPick?: (s: number) => void;
@@ -69,7 +97,7 @@ export function Stage(props: Props) {
     const camera = new THREE.PerspectiveCamera(28, 1, 5, 2000);
     camera.position.set(0, 4, 250);
     const controls = new OrbitControls(camera, renderer.domElement);
-    controls.target.set(0, -4, 0);
+    controls.target.copy(MIDDLE);
     controls.enableDamping = true;
     controls.dampingFactor = 0.12;
     controls.minDistance = 40;
@@ -114,26 +142,74 @@ export function Stage(props: Props) {
     resize();
 
     /*
-     * Turning the sky: a drag across the screen turns the sky about the axis
-     * square to it, in the view's frame; on a touch screen, two fingers
-     * twisted turn it about the line of sight, as a map is turned under them.
+     * Turning the sky. One finger, or the left button, spins it about its
+     * own poles, as the sky turns over the night: up and down where a pole
+     * lies across the view, round the middle of the view where one faces it.
+     * Alt-drag turns it any way, about the axis square to the drag, so what
+     * is under the pointer follows it. Two fingers turn it any way: their
+     * twist about the line of sight, as a map is turned under them, their
+     * moving together as alt-drag does. Shift-drag swaps the sky and the
+     * view; the right or middle button moves the jumper across the view,
+     * whichever the drag turns.
      */
+    const canvas = renderer.domElement;
+    const ours = (e: PointerEvent) =>
+      e.pointerType === "touch" ? latest.current.drag === "sky" : e.button === 0 && (latest.current.drag === "sky") !== e.shiftKey;
+    // Before the controls see the press: the left button is theirs only when the drag is not the sky's.
+    const buttons = (e: PointerEvent) => {
+      if (e.pointerType === "touch") return;
+      const sky = latest.current.drag === "sky";
+      // The controls look round on a shifted pan, and pan on a shifted look.
+      controls.mouseButtons.LEFT = ours(e) ? (null as unknown as THREE.MOUSE) : sky ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
+    };
+    el.addEventListener("pointerdown", buttons, { capture: true });
+    const axes = () => ({
+      right: new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion),
+      up: new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion),
+      toward: new THREE.Vector3(0, 0, 1).applyQuaternion(camera.quaternion),
+    });
+    const turnAnyWay = (dx: number, dy: number) => {
+      const length = Math.hypot(dx, dy);
+      if (!length) return;
+      const { right, up } = axes();
+      const axis = right.multiplyScalar(dy / length).addScaledVector(up, dx / length);
+      latest.current.onTurn([axis.x, axis.y, axis.z], length * 0.006);
+    };
+    // The screen's y runs down, so a twist the clock's way is a turn the other way about the axis towards you.
+    const twistBy = (turn: number) => {
+      const { toward } = axes();
+      if (turn) latest.current.onTurn([toward.x, toward.y, toward.z], -turn);
+    };
+    const wrap = (angle: number) => angle - Math.round(angle / (2 * Math.PI)) * 2 * Math.PI;
+    const spin = (from: { x: number; y: number }, to: { x: number; y: number }) => {
+      const pole = latest.current.pole;
+      if (!pole) return turnAnyWay(to.x - from.x, to.y - from.y);
+      const box = canvas.getBoundingClientRect();
+      const [cx, cy] = [box.left + box.width / 2, box.top + box.height / 2];
+      const around = wrap(Math.atan2(to.y - cy, to.x - cx) - Math.atan2(from.y - cy, from.x - cx));
+      const { right, up, toward } = axes();
+      const p = new THREE.Vector3(...pole);
+      // Of the turn a drag any way would make, the part about the pole; and of a twist round the middle, the part where the pole faces us.
+      const facing = p.dot(toward);
+      const angle = 0.006 * ((to.y - from.y) * p.dot(right) + (to.x - from.x) * p.dot(up)) - around * facing * Math.abs(facing);
+      if (angle) latest.current.onTurn(pole, angle);
+    };
     let last: { x: number; y: number; id: number } | null = null;
     const touches = new Map<number, { x: number; y: number }>();
-    let twist: number | null = null;
-    const angleOf = () => {
+    let two: { angle: number; x: number; y: number } | null = null;
+    const twoOf = () => {
       const [a, b] = [...touches.values()];
-      return Math.atan2(b.y - a.y, b.x - a.x);
+      return { angle: Math.atan2(b.y - a.y, b.x - a.x), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
     };
     const down = (e: PointerEvent) => {
-      if (latest.current.drag !== "sky" || e.button !== 0 || e.shiftKey) return;
-      renderer.domElement.setPointerCapture(e.pointerId);
+      if (!ours(e)) return;
+      canvas.setPointerCapture(e.pointerId);
       if (e.pointerType === "touch") {
         touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
         if (touches.size === 2) {
-          // A second finger: from a drag to a twist.
+          // A second finger: from a spin to turning any way.
           last = null;
-          twist = angleOf();
+          two = twoOf();
           return;
         }
         if (touches.size > 2) return;
@@ -144,31 +220,25 @@ export function Stage(props: Props) {
     const move = (e: PointerEvent) => {
       if (touches.has(e.pointerId)) {
         touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
-        if (twist !== null && touches.size === 2) {
-          const angle = angleOf();
-          let turn = angle - twist;
-          if (turn > Math.PI) turn -= 2 * Math.PI;
-          if (turn < -Math.PI) turn += 2 * Math.PI;
-          twist = angle;
-          // The screen's y runs down, so a twist the clock's way is a turn the other way about the axis towards you.
-          const axis = new THREE.Vector3(0, 0, 1).applyQuaternion(camera.quaternion);
-          if (turn) latest.current.onTurn([axis.x, axis.y, axis.z], -turn);
+        if (two && touches.size === 2) {
+          const now = twoOf();
+          twistBy(wrap(now.angle - two.angle));
+          turnAnyWay(now.x - two.x, now.y - two.y);
+          two = now;
           return;
         }
       }
       if (!last || e.pointerId !== last.id) return;
-      const dx = e.clientX - last.x, dy = e.clientY - last.y;
+      const from = last;
       last = { ...last, x: e.clientX, y: e.clientY };
-      const length = Math.hypot(dx, dy);
-      if (!length) return;
-      const axis = new THREE.Vector3(dy / length, dx / length, 0).applyQuaternion(camera.quaternion);
-      latest.current.onTurn([axis.x, axis.y, axis.z], length * 0.006);
+      if (e.altKey) turnAnyWay(e.clientX - from.x, e.clientY - from.y);
+      else spin(from, last);
     };
     const up = (e: PointerEvent) => {
       if (touches.delete(e.pointerId)) {
-        if (touches.size < 2) twist = null;
+        if (touches.size < 2) two = null;
         if (touches.size > 0) {
-          // A finger lifted from a twist: no drag on from the one left, which would jump.
+          // A finger lifted from two: no spin on from the one left, which would jump.
           if (last?.id === e.pointerId) last = null;
           return;
         }
@@ -180,7 +250,6 @@ export function Stage(props: Props) {
       last = null;
       latest.current.onDragging?.(false);
     };
-    const canvas = renderer.domElement;
     // A tap or click, not a drag, picks the stitch under it.
     let press: { x: number; y: number; at: number } | null = null;
     const pressDown = (e: PointerEvent) => { press = e.isPrimary ? { x: e.clientX, y: e.clientY, at: performance.now() } : null; };
@@ -206,6 +275,7 @@ export function Stage(props: Props) {
     return () => {
       observer.disconnect();
       cancelAnimationFrame(frame);
+      el.removeEventListener("pointerdown", buttons, { capture: true });
       canvas.removeEventListener("pointerdown", pressDown);
       canvas.removeEventListener("pointerup", pressUp);
       canvas.removeEventListener("pointerdown", down);
@@ -220,16 +290,16 @@ export function Stage(props: Props) {
     };
   }, []);
 
-  // Who the left button belongs to.
+  // Who the buttons and fingers belong to: the left button is settled as it is pressed, above.
   useEffect(() => {
     const w = world.current!;
     const sky = props.drag === "sky";
     w.controls.mouseButtons = {
       LEFT: sky ? (null as unknown as THREE.MOUSE) : THREE.MOUSE.ROTATE,
-      MIDDLE: THREE.MOUSE.DOLLY,
-      RIGHT: sky ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN,
+      MIDDLE: THREE.MOUSE.PAN,
+      RIGHT: THREE.MOUSE.PAN,
     };
-    // On a touch screen the sky's fingers are all the sky's: one turns it, two twist it. The view's are the view's: one looks round, two come closer or move it.
+    // On a touch screen the sky's fingers are all the sky's: one spins it, two turn it any way. The view's are the view's: one looks round, two come closer or move it.
     w.controls.touches = {
       ONE: sky ? (null as unknown as THREE.TOUCH) : THREE.TOUCH.ROTATE,
       TWO: sky ? (null as unknown as THREE.TOUCH) : THREE.TOUCH.DOLLY_PAN,
@@ -276,6 +346,32 @@ export function Stage(props: Props) {
     w.knitting?.mark(props.picked ?? -1);
     w.render();
   }, [props.picked]);
+
+  // Front, side or back, when asked: the short way round, and back to the middle if the jumper was moved off it.
+  useEffect(() => {
+    const w = world.current!;
+    if (!props.facing) return;
+    const { camera, controls } = w;
+    const offset = camera.position.clone().sub(controls.target);
+    const distance = offset.length();
+    const from = { yaw: Math.atan2(offset.x, offset.z), pitch: Math.asin(offset.y / distance), target: controls.target.clone() };
+    const yaw = from.yaw + (((props.facing.yaw - from.yaw) % (2 * Math.PI)) + 3 * Math.PI) % (2 * Math.PI) - Math.PI;
+    const start = performance.now();
+    let frame = 0;
+    const step = (now: number) => {
+      const t = Math.min(1, (now - start) / 450);
+      const ease = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
+      const y = from.yaw + (yaw - from.yaw) * ease;
+      const pitch = from.pitch + (PITCH - from.pitch) * ease;
+      controls.target.lerpVectors(from.target, MIDDLE, ease);
+      camera.position.set(Math.sin(y) * Math.cos(pitch), Math.sin(pitch), Math.cos(y) * Math.cos(pitch)).multiplyScalar(distance).add(controls.target);
+      camera.lookAt(controls.target);
+      w.render();
+      if (t < 1) frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [props.facing]);
 
   // The body under it.
   useEffect(() => {
