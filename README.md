@@ -187,12 +187,25 @@ To be served at <https://jumpers.whichlooklike.space>.
   markers are placed in it. The yoke decreases to the neck, the back is
   raised, and the neckband is bound off in rib. Last, each underarm is
   grafted in Kitchener stitch, the body's held stitches to the sleeve's. Its
-  views are a tab for each piece from its cast-on, then the yoke, which
-  opens at the joining round, with everything joined into it under it. Under
-  each arm, the body's held stitches stand next to the stitches before them
-  and then the sleeve's, so the chart goes across as the joining round does.
-  Each piece's rounds are counted from its cast-on, and the yoke's go on
-  from the body's. Read from the foot up, it is the jumper the right way up.
+  views come from what is on the needles each time they change, as the
+  top-down jumper's do: the stitches on them, everything they were knitted
+  out of and everything to be knitted out of them, and nothing else. A
+  piece's view opens at its cast-on, a sleeve's going on up into the yoke
+  above it. As a sleeve's stitches go on hold, a lot at a time, each lot
+  leaves its chart. The body's view has no sleeve in it, and the joining
+  round's takes each sleeve in only as it is joined. Then the yoke's view
+  is the whole jumper but its underarms. Under each arm the sleeve's top
+  stands next to the body's stitches before it, so the chart goes across as
+  the joining round does. Each underarm has a view of its own while it is
+  grafted: the body's held stitches and the sleeve's, opened out flat from
+  the corner the graft begins at, so each stitch is as far one way from the
+  fold as the one it is grafted to is the other. Stitches on hold, and what
+  is to be knitted from them, are crosshatched in the other tabs while they
+  wait; the chart you knit from never shows them, but for a fitted yoke's
+  few decreases that take one stitch from the body and one from a sleeve
+  still on hold. Each piece's rounds are counted from its cast-on, and the
+  yoke's go on from the body's. Read from the foot up, it is the jumper the
+  right way up.
   It is painted on tiles as they come into view, so it scrolls smoothly on a
   phone. Pinch, ctrl-scroll or the + and − keys zoom it. It closes up the
   columns and rows that nothing in view has a stitch in, so the stitches on

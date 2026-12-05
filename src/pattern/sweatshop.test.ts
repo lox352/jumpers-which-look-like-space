@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { Stitch as Code, Piece, constructions, knit } from "../garment/garment";
 import { sizes } from "../garment/sizes";
-import { isFabric, isStep, worksInto } from "../sweatshop/pattern/Stitch";
+import { isFabric, isMakeOne, isStep, worksInto } from "../sweatshop/pattern/Stitch";
 import { kinds } from "../sweatshop/pattern/kinds";
 import { countedAt, seamLayout, viewChart } from "../sweatshop/reading/counted";
-import { holdRegions } from "../sweatshop/reading/holds";
+import { holdRegions, onHoldAt } from "../sweatshop/reading/holds";
 import { markerRoutes } from "../sweatshop/reading/marker-routes";
 import { currentRun, positionOf, roundNames } from "../sweatshop/reading/progress";
 import { spansOf } from "../sweatshop/reading/spans";
 import { castOnPartWay } from "../sweatshop/reading/stitch-key";
-import { chartViews, viewFollowedAt } from "../sweatshop/reading/views";
+import { type ChartView, chartViews, viewFollowedAt } from "../sweatshop/reading/views";
 import { SWEATSHOP_PATTERN, SWEATSHOP_PIECES, inYarns, knittingOf, oursKnitted, progressOf, roundWhere, stitchWhere } from "./sweatshop";
 
 const pattern = SWEATSHOP_PATTERN as never;
@@ -305,19 +305,109 @@ describe("the jumper knitted from the bottom up", () => {
       expect(names[roundPieces.indexOf("yoke")]).toBe(`Yoke, round ${bodyRounds + 1}`);
     });
 
-    it(`has a view of its chart for each piece, and the whole from the yoke (${construction}, ${backNeck})`, () => {
-      const views = chartViews(k.built, k.pieces);
-      expect(views.map((v) => v.label)).toEqual(["Right sleeve", "Left sleeve", "Body", "Yoke"]);
-      expect(views[viewFollowedAt(views, k.built, held("sleeve-left").heldAt + 10)].label).toBe("Body");
-      expect(views[viewFollowedAt(views, k.built, k.last)].label).toBe("Yoke");
+    /*
+     * A view of the chart, by hand: the stitches on the needles that make it,
+     * everything they were worked out of and everything worked out of them -
+     * into one of them, or made beside one.
+     */
+    const lineageOf = (generator: number[]): Set<number> => {
+      const found = new Set(generator);
+      const down = [...generator];
+      while (down.length > 0) {
+        for (const below of worksInto(stitches[down.pop()!])) {
+          if (!isFabric(stitches[below]) || found.has(below)) continue;
+          found.add(below);
+          down.push(below);
+        }
+      }
+      const up = new Set(generator);
+      for (const stitch of stitches) {
+        if (!isFabric(stitch) || up.has(stitch.id)) continue;
+        const from = isMakeOne(stitch) ? [stitch.links[stitch.links.length - 1]] : worksInto(stitch);
+        if (from.some((id) => up.has(id))) up.add(stitch.id);
+      }
+      for (const id of up) found.add(id);
+      return found;
+    };
+    const views = chartViews(k.built, k.pieces);
+    const followed = (progress: number) => views[viewFollowedAt(views, k.built, progress)];
+
+    it(`makes each view of its chart from what is on the needles as they change (${construction}, ${backNeck})`, () => {
+      // A tab for each piece as it is begun, the yoke once the sleeves are joined to the body, and each underarm as it is grafted.
+      const tabs = views.filter((view) => !view.stageOf);
+      expect(tabs.map((view) => view.label)).toEqual(["Right sleeve", "Left sleeve", "Body", "Yoke", "Left underarm", "Right underarm"]);
+      // The rest are stages on the way to one, as stitches go on hold or are joined a lot at a time, and shown under its tab.
+      for (const stage of views.filter((view) => view.stageOf)) expect(tabs.find((tab) => tab.id === stage.stageOf)?.label).toBe(stage.label);
+      // Each exactly what is on the needles, where it came from and where it goes.
+      for (const view of views) expect(view.members).toEqual(lineageOf(view.generator));
+      expect(followed(held("sleeve-left").heldAt + 10).label).toBe("Body");
+      expect(followed(k.last).id).toBe(`graft-${stitches[k.last].holder}`);
       const { view: counted } = countedAt(pattern, k.built, 0);
       for (const view of views) {
         const { layout } = viewChart(k.built, counted, view);
         const fabric = [...view.members].filter((id) => isFabric(stitches[id]));
         expect(fabric.every((id) => layout.cells.has(id))).toBe(true);
-        // Each piece's chart begins at its cast-on, its first row round 1.
+        // Each chart begins at the cast-on below it, its first row round 1 of the piece begun with it.
         expect(Math.min(...[...layout.cells.values()].map((cell) => cell.row))).toBe(1);
-        if (view.kind === "piece" && view.label !== "Yoke") expect(layout.names?.[1]).toBe(1);
+        if (view.kind === "piece") expect(layout.names?.[1]).toBe(1);
+      }
+      // The yoke's is the whole sweater but its underarms, whose own views have them.
+      const yoke = tabs.find((view) => view.label === "Yoke")!;
+      const underarms = holds.filter((h) => h.holder.endsWith("-underarm")).flatMap((h) => h.stitches);
+      expect(underarms.filter((id) => yoke.members.has(id))).toEqual([]);
+      const covered = new Set([yoke, ...tabs.filter((view) => view.kind === "graft")].flatMap((view) => [...view.members]));
+      expect(stitches.filter((s) => isFabric(s) && !covered.has(s.id))).toHaveLength(0);
+    });
+
+    it(`never shows stitches on hold in the chart you knit from, nor a sleeve till it is joined (${construction}, ${backNeck})`, () => {
+      const regions = holdRegions(stitches, holds);
+      const shown: string[] = [];
+      const grown = new Set<number>();
+      let was = "";
+      for (let progress = 0; progress <= k.last; progress++) {
+        const view = followed(progress);
+        const onHold = onHoldAt(regions, progress);
+        // Checked as either changes.
+        const now = `${view.id} ${onHold.map((region) => region.heldAt).join()}`;
+        if (now === was) continue;
+        was = now;
+        for (const region of onHold) {
+          for (const id of region.stitches) if (view.members.has(id)) shown.push(`${view.id} shows ${region.holder}'s ${id} at ${progress}`);
+          for (const id of region.region) if (view.members.has(id) && !region.stitches.includes(id)) grown.add(id);
+        }
+      }
+      expect(shown).toEqual([]);
+      // What is to be knitted from them only where it is to be knitted from yours as well: in a fitted yoke, a decrease taking one of each.
+      expect([...grown].every((id) => stitches[id].piece === "yoke")).toBe(true);
+      if (construction !== "fitted") expect(grown.size).toBe(0);
+      for (const side of ["left", "right"]) {
+        const top = held(`sleeve-${side}`);
+        const sleeve = (view: ChartView) => stitches.filter((s) => s.piece === `sleeve-${side}` && view.members.has(s.id)).length;
+        expect(sleeve(followed(top.resumedAt! - 1))).toBe(0);
+        expect(top.stitches.every((id) => followed(top.resumedAt!).members.has(id))).toBe(true);
+        // A sleeve's underarm goes on hold a part at a time, either side of where its rounds begin, each from its own step.
+        const parts = regions.filter((region) => region.holder === `sleeve-${side}-underarm`);
+        expect(parts.map((part) => part.heldAt)).toEqual(held(`sleeve-${side}-underarm`).parts.map((part) => part.at));
+        expect(parts.every((part) => part.takenUp === "grafted")).toBe(true);
+        expect(regions.find((region) => region.holder === `sleeve-${side}`)?.takenUp).toBe("joined");
+      }
+    });
+
+    it(`grafts each underarm in a view of its own, the two sides opened out from the corner it begins at (${construction}, ${backNeck})`, () => {
+      const { view: counted } = countedAt(pattern, k.built, 0);
+      for (const side of ["Left", "Right"]) {
+        const holder = `sleeve-${side.toLowerCase()}-underarm`;
+        const view = views.find((one) => one.kind === "graft" && one.holder === holder)!;
+        expect(view.label).toBe(`${side} underarm`);
+        // Pair by pair, the body's and the sleeve's it is grafted to.
+        const pairs = stitches.filter((s) => s.type === "graft" && s.holder === holder).map(worksInto);
+        expect(view.generator).toEqual(pairs.flat());
+        expect(followed(pairs.length > 0 ? stitches.find((s) => s.type === "graft" && s.holder === holder)!.id - 1 : 0).id).toBe(view.id);
+        // Each pair as far either side of the fold, the first side by side at it.
+        const { layout } = viewChart(k.built, counted, view);
+        const column = (id: number) => layout.cells.get(id)!.column;
+        expect(new Set(pairs.map(([body, sleeve]) => column(body) + column(sleeve))).size).toBe(1);
+        expect(Math.abs(column(pairs[0][0]) - column(pairs[0][1]))).toBe(1);
       }
     });
 
@@ -355,6 +445,20 @@ describe("the jumper knitted from the bottom up", () => {
       }
     });
   }
+
+  it("ends each marker no step takes off with the last round it is in: bound off, or put on hold", () => {
+    for (const direction of ["down", "up"] as const) {
+      const k = knittingOf(knit("round", sizes[2], undefined, { backNeck: "raised", direction }));
+      const { stitches, rounds } = k.built;
+      const routes = markerRoutes(k.built).filter((route) => route.off === undefined);
+      expect(routes.length).toBeGreaterThanOrEqual(3);
+      for (const route of routes) {
+        const last = rounds.find((round) => round[0] === route.rounds[route.rounds.length - 1].start)!;
+        expect(route.ends).toBe(last[last.length - 1]);
+        expect(kinds[stitches[route.ends!].type].finishes || stitches[route.ends! + 1]?.type === "hold").toBe(true);
+      }
+    }
+  });
 
   it("places a raglan's four markers in the joining round and takes them off in the yoke's last round", () => {
     const g = knit("raglan", sizes[2], undefined, { direction: "up" });

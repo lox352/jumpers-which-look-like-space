@@ -188,9 +188,14 @@ export function Chart(props: Props) {
   const chosen = !knitting ? views.find((one) => one.id === chosenView) : undefined;
   const shownView = chosen && chosen.id !== tabOf(knittingIn) ? chosen : knittingIn;
   const chart = shownView ? viewChart(built, counted, shownView) : { layout: counted.layout, markers: counted.markers };
-  // From the bottom up, the yoke's view begins at the round joining the pieces, over all of them: it opens there.
-  const begun = shownView && built.bottomUp ? chart.layout.cells.get(shownView.begins) : undefined;
-  const startAt = begun && begun.row > 1 ? shownView!.begins : undefined;
+  /*
+   * From the bottom up, a view that begins part way up its chart opens where
+   * it begins: the yoke's at the round joining the pieces, over all of them,
+   * and an underarm's at the stitches held to be grafted, over their columns.
+   */
+  const startAt = shownView && built.bottomUp
+    ? [shownView.begins, shownView.generator[0]].find((id) => (chart.layout.cells.get(id)?.row ?? 0) > 1)
+    : undefined;
   const nextView = useMemo(
     () => (knitting ? views.filter((one) => one.begins > progress).sort((a, b) => a.begins - b.begins)[0] : undefined),
     [knitting, views, progress],

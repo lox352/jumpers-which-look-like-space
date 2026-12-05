@@ -319,6 +319,12 @@ const Chart: React.FC<ChartProps> = ({
     const held = next?.type === "hold" || next?.type === "graft" ? worksInto(next)[0] : undefined;
     return held !== undefined && layout.cells.has(held) ? held : undefined;
   }, [layout, progress, stitches]);
+  // The second of a pair to graft, which the first is grafted to: marked with it.
+  const holdingWith = useMemo(() => {
+    const next = stitches[progress + 1];
+    const with_ = next?.type === "graft" ? worksInto(next)[1] : undefined;
+    return holding !== undefined && with_ !== undefined && layout.cells.has(with_) ? with_ : undefined;
+  }, [holding, layout, progress, stitches]);
   /*
    * Where the knitting is, on this chart: at the needle, but for a stitch to
    * put on hold. There it is the stitch to be knitted into that one when its
@@ -778,6 +784,7 @@ const Chart: React.FC<ChartProps> = ({
             follow={nextId}
             mark={nextId === undefined && !onPick ? here : undefined}
             holding={showAt === undefined ? holding : undefined}
+            holdingWith={showAt === undefined ? holdingWith : undefined}
             collapse
             // Placed again in the same frame as the tiles, or it would lag them a frame as lines open and close.
             onMove={picked !== undefined ? (now) => (now ? flushSync(moved) : moved()) : undefined}
@@ -819,6 +826,7 @@ const Chart: React.FC<ChartProps> = ({
                   return region && {
                     piece: pieces?.find((piece) => piece.id === region.holder)?.label ?? region.holder,
                     waiting: region.stitches.includes(picked),
+                    takenUp: region.takenUp,
                   };
                 })()}
                 id={picked}

@@ -41,6 +41,12 @@ export interface MarkerRoute {
   /** The steps placing it and taking it off, where it comes off. */
   placed: number;
   off?: number;
+  /**
+   * Where no step takes it off: the last stitch of the last round it is in.
+   * Its piece is put down there - bound off, or its stitches put on hold for
+   * another to take up - and the marker comes off with it.
+   */
+  ends?: number;
   rounds: MarkerRound[];
 }
 
@@ -58,6 +64,13 @@ const fabricAfter = (stitches: Stitch[], id: number): number => {
 
 const routes = new WeakMap<Stitch[], MarkerRoute[]>();
 
+/** A route, with where it ends if no step takes the marker off: see MarkerRoute.ends. */
+const route = (knitting: SweaterStitches["knitting"], roundOf: Map<number, number>, found: Omit<MarkerRoute, "ends">): MarkerRoute => {
+  const last = found.rounds[found.rounds.length - 1];
+  const round = found.off === undefined && last ? knitting.rounds[roundOf.get(last.start) ?? -1] : undefined;
+  return round ? { ...found, ends: round[round.length - 1] } : found;
+};
+
 /** Every marker a pattern places, but the beginning of the round the knitting keeps for itself and moves with a new one. */
 export const markerRoutes = (built: Pick<SweaterStitches, "stitches" | "knitting">): MarkerRoute[] => {
   const { stitches, knitting } = built;
@@ -73,7 +86,7 @@ export const markerRoutes = (built: Pick<SweaterStitches, "stitches" | "knitting
     let after = fabricAfter(stitches, step.id + 1);
     let index = roundOf.get(before);
     if (index !== undefined && roundOf.get(after) !== undefined && roundOf.get(after) !== index) {
-      found.push({ marker: step.marker, placed: step.id, off, rounds: startsOf(built, roundOf.get(after)!, off) });
+      found.push(route(knitting, roundOf, { marker: step.marker, placed: step.id, off, rounds: startsOf(built, roundOf.get(after)!, off) }));
       continue;
     }
     if (index === undefined || roundOf.get(after) !== index) continue;
@@ -91,7 +104,7 @@ export const markerRoutes = (built: Pick<SweaterStitches, "stitches" | "knitting
       ({ before, after } = next);
       rounds.push({ ...next, start: round[0] });
     }
-    found.push({ marker: step.marker, placed: step.id, off, rounds });
+    found.push(route(knitting, roundOf, { marker: step.marker, placed: step.id, off, rounds }));
   }
   routes.set(stitches, found);
   return found;

@@ -45,10 +45,11 @@ const StitchPicker: React.FC<{
   otherFace?: boolean;
   /**
    * Where the stitch is on hold, the piece it is set aside for - "Left
-   * sleeve" - and whether it is one of the stitches waiting on waste yarn,
-   * rather than one still to be knitted.
+   * sleeve" - whether it is one of the stitches waiting on waste yarn,
+   * rather than one still to be knitted, and what taking them up again does:
+   * see HoldRegion.takenUp.
    */
-  onHold?: { piece: string; waiting: boolean };
+  onHold?: { piece: string; waiting: boolean; takenUp?: "begun" | "joined" | "grafted" };
   /** Anything more to say about the stitch, below what it is. */
   note?: React.ReactNode;
   /**
@@ -218,9 +219,14 @@ const StitchPicker: React.FC<{
             <OnHoldSwatch />
             <p>
               <strong>On hold</strong>{" "}
-              {onHold.waiting
-                ? `for the ${onHold.piece.toLowerCase()}: on waste yarn until the ${onHold.piece.toLowerCase()} is begun.`
-                : `with the ${onHold.piece.toLowerCase()}: not knitted until the ${onHold.piece.toLowerCase()} is begun.`}
+              {(() => {
+                const piece = onHold.piece.toLowerCase();
+                // What ends the wait: the piece begun, or joined in part way round; an underarm, grafted.
+                const until = onHold.takenUp === "grafted" ? "they are grafted" : `the ${piece} is ${onHold.takenUp ?? "begun"}`;
+                return onHold.waiting
+                  ? `for the ${piece}: on waste yarn until ${until}.`
+                  : `with the ${piece}: not knitted until ${until}.`;
+              })()}
             </p>
           </div>
         )}

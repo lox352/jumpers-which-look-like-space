@@ -141,6 +141,8 @@ export interface PaintState {
   onHold: Set<number>[];
   /** The stitch to put on hold next, where that is what is to be done: its bracket painted in the marker's colour, the colour of the outline round a stitch to work. */
   holding?: number;
+  /** And where it is to be grafted, the held stitch it is grafted to: its bracket painted the same, the pair of them. */
+  holdingWith?: number;
   overlay?: ChartOverlay;
   colours: ChartColours;
   /** Device pixels to a CSS pixel, so the rules land on whole device pixels. */
@@ -294,14 +296,16 @@ const clearOfEachOther = (
  * where it was passed in beginning that row's round: now while that round is
  * worked, been once the next is begun, or at the end, once it comes `off`.
  */
-const markerTense = (line: Pick<MarkerLine, "route" | "atStart" | "off">, k: number, progress: number): "been" | "now" | "ahead" => {
+const markerTense = (line: Pick<MarkerLine, "route" | "atStart" | "off" | "ends">, k: number, progress: number): "been" | "now" | "ahead" => {
   const { route } = line;
   const at = route[k];
   if (line.atStart) {
     if (progress < at.passed) return "ahead";
     const next = route[k + 1];
     // Behind you once the next round is begun: said outright where the rows that follow are not the rounds that do (see view's farEdge).
-    const done = at.upTo !== undefined ? progress >= at.upTo : next ? progress >= next.passed : line.off !== undefined && progress >= line.off;
+    // The last round it is in behind you once it comes off: by a step, or with its piece, put down.
+    const off = line.off ?? line.ends;
+    const done = at.upTo !== undefined ? progress >= at.upTo : next ? progress >= next.passed : off !== undefined && progress >= off;
     return done ? "been" : "now";
   }
   if (progress >= at.passed) return "been";
@@ -329,7 +333,7 @@ export const markerRowsChanging = (scene: ChartScene, from: number, to: number):
     const [first, last] = [route[0], route[route.length - 1]];
     if (!first || !last) continue;
     if (from >= line.placed !== to >= line.placed) both(first.row);
-    const off = line.off ?? last.passed;
+    const off = line.off ?? line.ends ?? last.passed;
     if (from >= off !== to >= off) both(last.row);
   }
   return rows;
@@ -855,13 +859,14 @@ export const paintRegion = (ctx: Ctx2D, region: Region, scene: ChartScene, state
    * A stitch put on hold: a bracket over the top of its cell, open below,
    * which runs on across a run of them as the holder they go onto. The one
    * to be held next is in the marker's colour, as the outline round a stitch
-   * to be worked next is: it has no outline of its own.
+   * to be worked next is: it has no outline of its own. So are the two held
+   * stitches to be grafted next.
    */
   if (scene.held.length > 0 && cell >= detailed) {
     const drop = cell * 0.22;
     const draw = (next: boolean) => () => {
       for (const id of scene.held) {
-        if ((id === state.holding) !== next) continue;
+        if ((id === state.holding || id === state.holdingWith) !== next) continue;
         const a = at(id);
         if (!a || a.w <= 0) continue;
         const y = a.y + a.h * 0.14;
@@ -965,7 +970,7 @@ export const paintRegion = (ctx: Ctx2D, region: Region, scene: ChartScene, state
       });
       const [first, last] = [route[0], route[route.length - 1]];
       bars.push({ x: snap(left[first.after]), y: top(first.row) + height[first.row], done: state.progress >= line.placed });
-      bars.push({ x: snap(left[last.after]), y: top(last.row), done: state.progress >= (line.off ?? last.passed) });
+      bars.push({ x: snap(left[last.after]), y: top(last.row), done: state.progress >= (line.off ?? line.ends ?? last.passed) });
     }
     const reach = cell * 0.35;
     const segments = (list: number[]) => () => {

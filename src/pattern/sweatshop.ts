@@ -97,7 +97,9 @@ export const SWEATSHOP_PATTERN = { pieces: SWEATSHOP_PIECES, stitchNotes: STITCH
 /**
  * From the bottom up, the pieces in the order they are knitted - each sleeve
  * from its cuff, the body from its hem, and the yoke they are joined into -
- * and the holders the underarms wait on to be grafted, by name.
+ * the holders the underarms wait on to be grafted, by name, and each
+ * underarm as it is grafted, by the holder of its sleeve's side: the chart's
+ * view of it (see reading/views' changesUp).
  */
 export const UP_PIECES = [
   { id: "sleeve-right", label: "Right sleeve" },
@@ -108,6 +110,8 @@ export const UP_PIECES = [
   { id: "sleeve-left-underarm", label: "Left sleeve's underarm" },
   { id: "body-right-underarm", label: "Body's right underarm" },
   { id: "body-left-underarm", label: "Body's left underarm" },
+  { id: "graft-sleeve-right-underarm", label: "Right underarm" },
+  { id: "graft-sleeve-left-underarm", label: "Left underarm" },
 ];
 
 /** And what it says of its stitches: the cuffs and the hem cast on, the neck bound off. */
@@ -527,7 +531,7 @@ const knittingUp = (g: Garment): Knitting => {
           const holder = `body-${side}-underarm`;
           said.set(stitches.length, {
             heading: `Put ${underarm.length} stitches on hold for the ${side} underarm`,
-            how: `Slip the next ${underarm.length} onto a length of waste yarn: the body's ${side} underarm. They wait there, under the ${sleeveName}, to be grafted to its own underarm once the yoke is done.`,
+            how: `Slip the next ${underarm.length} onto a length of waste yarn: the body's ${side} underarm. They wait there, under the ${sleeveName}, to be grafted to its own underarm once the yoke is done, and leave the chart till then, with the columns under them.`,
             done: "Held: carry on",
           });
           const at = hold(underarm, piece, holder);
@@ -539,7 +543,7 @@ const knittingUp = (g: Garment): Knitting => {
         const top = heldTops.get(sleeve)!;
         said.set(stitches.length, {
           heading: `Join the ${sleeveName}`,
-          how: `Put the ${top.stitches.length} stitches held for the ${sleeveName} onto the left-hand needle, the sleeve's right side out and its held underarm facing the body's, and knit on across them, pulling the yarn snug across the gap. They are part of the yoke's round from now on.`,
+          how: `Put the ${top.stitches.length} stitches held for the ${sleeveName} onto the left-hand needle, the sleeve's right side out and its held underarm facing the body's, and knit on across them, pulling the yarn snug across the gap. They are part of the yoke's round from now on, and the sleeve comes onto the chart under them.`,
           done: "Joined: carry on",
         });
         top.resumedAt = step("resume", piece, { holder: sleeve, count: top.stitches.length, needles });
@@ -598,7 +602,7 @@ const knittingUp = (g: Garment): Knitting => {
         if (!run.under) {
           said.set(stitches.length, {
             heading: `Put ${count} stitches on hold for the ${sleeveName}`,
-            how: `Slip the next ${count} onto a spare needle or another length of waste yarn: the top of the ${sleeveName}, which the yoke knits on from once the sleeves are joined to the body. On the chart they are crosshatched while they wait.${tail}`,
+            how: `Slip the next ${count} onto a spare needle or another length of waste yarn: the top of the ${sleeveName}, which the yoke knits on from once the sleeves are joined to the body. They leave the chart till then, and so does the yoke to be knitted from them: the ${sleeveName}'s own view shows them crosshatched while they wait.${tail}`,
             done: "Held: carry on",
           });
         } else if (heldUnder === 0) {

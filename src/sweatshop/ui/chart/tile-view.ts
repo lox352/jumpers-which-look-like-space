@@ -153,6 +153,8 @@ export interface TileContent {
   mark?: number;
   /** The stitch to put on hold next, where that is what is to be done: marked by its bracket, painted in another colour, and nothing outlined. See PaintState.holding. */
   holding?: number;
+  /** And where that is to graft it, the held stitch it is grafted to, marked the same. */
+  holdingWith?: number;
 }
 
 interface Tile {
@@ -1124,14 +1126,16 @@ export class TileView {
     if (!same) this.version++;
     else if (was.progress !== content.progress) this.progressed(was.progress, content.progress);
     // The bracket of the stitch to hold next is painted in another colour: its tile and the last one's, painted again.
-    if (same && was.holding !== content.holding) this.repaintOver([was.holding, content.holding]);
+    if (same && (was.holding !== content.holding || was.holdingWith !== content.holdingWith)) {
+      this.repaintOver([was.holding, content.holding, was.holdingWith, content.holdingWith]);
+    }
     /*
      * Drawn again with nothing new to show - what is placed over the tiles
      * placed again, as the lines move - there is nothing to bring up to date
      * here: the frame under way does that. Brought up to date anyway, the
      * lines eased on a step after what was placed over them was placed.
      */
-    if (same && was.progress === content.progress && was.follow === content.follow && was.mark === content.mark && was.holding === content.holding) return;
+    if (same && was.progress === content.progress && was.follow === content.follow && was.mark === content.mark && was.holding === content.holding && was.holdingWith === content.holdingWith) return;
     this.update(true);
   }
 
@@ -2483,6 +2487,7 @@ export class TileView {
       hatch: content.hatch,
       onHold: content.onHold,
       holding: content.holding,
+      holdingWith: content.holdingWith,
       overlay: content.overlay,
       colours: content.colours,
       ratio: this.ratio,

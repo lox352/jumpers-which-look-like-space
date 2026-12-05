@@ -38,6 +38,12 @@ const ChartNotes: React.FC<{
   };
   // A row as the margin numbers it: see rowName.
   const row = (at: number) => rowName(layout, at);
+  // What is on hold and on this chart, once a holder: a block held a part at a time is more than one region.
+  const shown = (region: HoldRegion) => {
+    for (const id of region.region) if (layout.cells.has(id)) return true;
+    return false;
+  };
+  const onHoldHere = onHold.filter((region, k) => onHold.findIndex((one) => one.holder === region.holder && shown(one)) === k);
   return (
     <ul className="chart-notes visually-hidden" aria-label="Marked on the chart">
       {join && <li data-note="join">Joined in the round after {names?.[join.after - 1] ?? `round ${join.after}`}.</li>}
@@ -56,7 +62,7 @@ const ChartNotes: React.FC<{
           A short row turns at the end of {roundName(turn.last)}.
         </li>
       ))}
-      {onHold.map((region) => (
+      {onHoldHere.map((region) => (
         <li key={`on-hold-${region.heldAt}`} data-note="on-hold">
           {`On hold, crosshatched: the stitches held for the ${(pieces?.find((piece) => piece.id === region.holder)?.label ?? region.holder).toLowerCase()}, and everything to be knitted from them.`}
         </li>
