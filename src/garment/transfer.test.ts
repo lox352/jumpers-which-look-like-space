@@ -8,12 +8,12 @@ const gap = (p: Float32Array, a: number, b: number) =>
 
 describe("carrying a settled shape to another tension", () => {
   for (const construction of constructions) {
-    const reference = knit(construction, sizes[2]);
+    const reference = knit(construction, sizes[3]);
     // Stand-in for a settled shape: the knitted one, nudged, so that nothing lines up by luck.
     const settled = reference.position.map((v, k) => v + 0.3 * Math.sin(k * 0.7));
 
     it(`leaves every stitch where it was at the same tension (${construction})`, () => {
-      const same = knit(construction, sizes[2], defaultGauge);
+      const same = knit(construction, sizes[3], defaultGauge);
       const moved = transferShape(same, reference, settled);
       let worst = 0;
       for (let k = 0; k < moved.length; k++) worst = Math.max(worst, Math.abs(moved[k] - settled[k]));
@@ -22,7 +22,7 @@ describe("carrying a settled shape to another tension", () => {
 
     for (const gauge of [{ stitches: 20, rows: 26 }, { stitches: 34, rows: 40 }]) {
       it(`spaces the stitches at ${gauge.stitches} by ${gauge.rows} as that tension does (${construction})`, () => {
-        const target = knit(construction, sizes[2], gauge);
+        const target = knit(construction, sizes[3], gauge);
         const moved = transferShape(target, reference, reference.position);
         // Along the rounds of the body, the stitches are a stitch's width apart, give or take.
         let sum = 0, n = 0;

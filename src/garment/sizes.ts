@@ -66,7 +66,7 @@ export const sizeFor = (chestCm: number): Size => ({
   cuffRibCm: 5,
 });
 
-export const sizes: Size[] = [86, 96, 106, 116, 126, 136].map(sizeFor);
+export const sizes: Size[] = [76, 86, 96, 106, 116, 126, 136, 146].map(sizeFor);
 
 export const sizeById = (id: string): Size =>
-  sizes.find((size) => size.id === id) ?? sizes[2];
+  sizes.find((size) => size.id === id) ?? sizes[3];

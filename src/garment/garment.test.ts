@@ -32,7 +32,7 @@ describe.each(constructions)("a %s yoke", (construction) => {
   });
 
   it("knits both sleeves alike, mirrored across the body", () => {
-    const g = knit(construction, sizes[2]);
+    const g = knit(construction, sizes[3]);
     const right = g.rounds.filter((r) => r.piece === Piece.SleeveRight);
     const left = g.rounds.filter((r) => r.piece === Piece.SleeveLeft);
     expect(right.map((r) => r.length)).toEqual(left.map((r) => r.length));
@@ -46,7 +46,7 @@ describe.each(constructions)("a %s yoke", (construction) => {
   });
 
   it("gives every stitch a unit normal, and turns the body's out from its middle", () => {
-    const g = knit(construction, sizes[2]);
+    const g = knit(construction, sizes[3]);
     for (let i = 0; i < g.count; i++) {
       const [x, y, z] = [g.normal[3 * i], g.normal[3 * i + 1], g.normal[3 * i + 2]];
       expect(Math.hypot(x, y, z)).toBeCloseTo(1, 4);
@@ -56,7 +56,7 @@ describe.each(constructions)("a %s yoke", (construction) => {
 });
 
 it("puts a raglan's increases beside its four lines, eight a round at most", () => {
-  const g = knit("raglan", sizes[2]);
+  const g = knit("raglan", sizes[3]);
   for (const round of g.rounds.filter((r) => r.piece === Piece.Yoke)) {
     let n = 0;
     for (let i = 0; i < round.length; i++) if (g.kind[round.start + i] === Kind.Increase) n++;
@@ -65,7 +65,7 @@ it("puts a raglan's increases beside its four lines, eight a round at most", () 
 });
 
 it.each(constructions)("works every stitch of a %s jumper into one a round above it, near it, but the cast-ons", (construction) => {
-  const g = knit(construction, sizes[2]);
+  const g = knit(construction, sizes[3]);
   let far = 0, none = 0;
   for (let i = 0; i < g.count; i++) {
     const j = g.below[i];
@@ -130,8 +130,8 @@ describe("a fitted yoke, shaped by the body", () => {
   it.each(gauges.map((gauge) => [`${gauge.stitches}x${gauge.rows}`, gauge] as const))(
     "lies far more evenly on its body than a round yoke increased evenly, at %s", (_, gauge) => {
       const unevenness = (construction: "fitted" | "round") => {
-        const g = knit(construction, sizes[2], gauge);
-        const shaper = new Shaper({ body: bodyFor(sizes[2].chestCm), neck: g.counts.neck, roundsPerCm: g.gauge.rows / 10 });
+        const g = knit(construction, sizes[3], gauge);
+        const shaper = new Shaper({ body: bodyFor(sizes[3].chestCm), neck: g.counts.neck, roundsPerCm: g.gauge.rows / 10 });
         let sum = 0, n = 0;
         for (const round of g.rounds.filter((r) => r.piece === Piece.Yoke)) {
           shaper.knit(Array.from({ length: round.length }, (_, i) => (g.kind[round.start + i] === Kind.Increase ? 1 : 0)));
@@ -144,7 +144,7 @@ describe("a fitted yoke, shaped by the body", () => {
     });
 
   it.each(gauges.map((gauge) => [`${gauge.stitches}x${gauge.rows}`, gauge] as const))("never increases in two rounds running, at %s", (_, gauge) => {
-    const g = knit("fitted", sizes[2], gauge);
+    const g = knit("fitted", sizes[3], gauge);
     const yoke = g.rounds.filter((r) => r.piece === Piece.Yoke);
     yoke.forEach((round, r) => {
       if (r > 0 && round.length > yoke[r - 1].length) expect(yoke[r - 1].length).toBe(r > 1 ? yoke[r - 2].length : g.counts.neck);
@@ -154,7 +154,7 @@ describe("a fitted yoke, shaped by the body", () => {
   it("puts the increases where the body grows, whatever the tension: as far down the yoke in cm", () => {
     // The share of a yoke's increases made by each depth, at two tensions, within a round or two of each other.
     const made = (gauge: { stitches: number; rows: number }) => {
-      const g = knit("fitted", sizes[2], gauge);
+      const g = knit("fitted", sizes[3], gauge);
       const yoke = g.rounds.filter((r) => r.piece === Piece.Yoke);
       const total = yoke.at(-1)!.length - g.counts.neck;
       return (cm: number) => (yoke[Math.min(yoke.length - 1, Math.round((cm * gauge.rows) / 10) - 1)].length - g.counts.neck) / total;
@@ -166,7 +166,7 @@ describe("a fitted yoke, shaped by the body", () => {
 
 describe("the markers", () => {
   it("keeps a raglan's lines two plain stitches wide, its marker between them, each over the line below", () => {
-    const g = knit("raglan", sizes[2]);
+    const g = knit("raglan", sizes[3]);
     const raglans = g.markers.filter((m) => !m.atStart);
     expect(raglans).toHaveLength(4);
     for (const marker of raglans) {
@@ -183,7 +183,7 @@ describe("the markers", () => {
   });
 
   it.each(constructions)("marks the start of every round of a %s jumper, from the neck's join down the middle of the back", (construction) => {
-    const g = knit(construction, sizes[2]);
+    const g = knit(construction, sizes[3]);
     const start = g.markers.find((m) => m.name === "the start of the round")!;
     const pieces = [Piece.Neck, Piece.Yoke, Piece.Body, Piece.Hem] as number[];
     expect(start.on.map((at) => at.round)).toEqual(g.rounds.flatMap((r, k) => (pieces.includes(r.piece) ? [k] : [])));

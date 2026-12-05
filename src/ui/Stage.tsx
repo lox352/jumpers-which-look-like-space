@@ -1,7 +1,7 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { Garment } from "../garment/garment";
+import { Garment, Piece } from "../garment/garment";
 import { Mannequin } from "../assets";
 import { Bead } from "../sky/chart";
 import { Stretch } from "../sky/embroidery";
@@ -38,6 +38,8 @@ export function Sides({ onFace }: { onFace: (facing: Facing) => void }) {
 // Where the view looks, and from how high, at first and when it is turned to a side.
 const MIDDLE = new THREE.Vector3(0, -4, 0);
 const PITCH = Math.atan2(8, 250);
+/** How far inside its skin the body is drawn, in cm. */
+const INSET_CM = 0.5;
 
 interface Props {
   garment: Garment;
@@ -373,7 +375,16 @@ export function Stage(props: Props) {
     return () => cancelAnimationFrame(frame);
   }, [props.facing]);
 
-  // The body under it.
+  // Where the neck's edge comes to on the body, highest: above it, the body is drawn as it is.
+  const neckTop = useMemo(() => {
+    let top = -Infinity;
+    const { garment, positions } = props;
+    for (let s = 0; s < garment.count; s++) if (garment.piece[s] === Piece.Neck) top = Math.max(top, positions[3 * s + 1]);
+    return Math.round(top);
+  }, [props.garment, props.positions]);
+
+  // The body under it: drawn half a centimetre inside its skin, so that where the jumper is tight the skin
+  // does not show through between the stitches' Vs; not the head, where moved in the lips and eyelids pinch.
   useEffect(() => {
     const w = world.current!;
     if (w.body) {
@@ -387,18 +398,26 @@ export function Stage(props: Props) {
       geometry.setAttribute("position", new THREE.BufferAttribute(props.mannequin.positions, 3));
       geometry.setIndex(new THREE.BufferAttribute(props.mannequin.triangles, 1));
       geometry.computeVertexNormals();
+      const position = geometry.getAttribute("position") as THREE.BufferAttribute;
+      const normal = geometry.getAttribute("normal") as THREE.BufferAttribute;
+      const inset = Float32Array.from(position.array as Float32Array);
+      for (let v = 0; v < position.count; v++) {
+        const by = INSET_CM * Math.min(1, Math.max(0, (neckTop + 2 - inset[3 * v + 1]) / 4));
+        for (let k = 0; k < 3; k++) inset[3 * v + k] -= by * normal.getComponent(v, k);
+      }
+      geometry.setAttribute("position", new THREE.BufferAttribute(inset, 3));
       const material = new THREE.MeshStandardMaterial({ color: "#d8d1c6", roughness: 0.78, metalness: 0 });
       w.body = new THREE.Mesh(geometry, material);
       w.scene.add(w.body);
     }
     w.render();
-  }, [props.mannequin]);
+  }, [props.mannequin, neckTop]);
 
   useEffect(() => {
     const w = world.current!;
     if (w.body) w.body.visible = props.showBody;
     w.render();
-  }, [props.showBody, props.mannequin]);
+  }, [props.showBody, props.mannequin, neckTop]);
 
   return <div className="stage" ref={host} />;
 }

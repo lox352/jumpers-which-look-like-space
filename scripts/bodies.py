@@ -4,7 +4,7 @@ The bodies the jumpers are settled on, one a size, from Anny
 
     pip install --index-url https://download.pytorch.org/whl/cpu torch
     pip install anny trimesh scipy
-    python scripts/bodies.py
+    python scripts/bodies.py [size ...]
 
 For each size, a body whose chest is the jumper's finished chest less its
 ease, standing with its arms hanging eighteen degrees out from its sides, as a
@@ -31,6 +31,7 @@ import json
 import math
 import os
 import pathlib
+import sys
 
 import numpy as np
 import torch
@@ -40,7 +41,7 @@ from scipy.spatial import ConvexHull, cKDTree
 import anny
 
 EASE_CM = 10
-SIZES = [86, 96, 106, 116, 126, 136]
+SIZES = [76, 86, 96, 106, 116, 126, 136, 146]
 ARM_DOWN_DEGREES = 24  # from Anny's rest pose, 48 degrees below level, to 72: hanging, 18 degrees out from the sides
 ELBOW_STRAIGHTEN_DEGREES = 45
 GRID_CM = 0.8
@@ -154,7 +155,7 @@ def phenotype_for(chest_m):
 
 def main():
     OUT.mkdir(exist_ok=True)
-    for size in SIZES:
+    for size in [int(a) for a in sys.argv[1:]] or SIZES:
         chest_m = (size - EASE_CM) / 100
         phenotype, widen = phenotype_for(chest_m)
         vertices, poses = body(phenotype, ARM_DOWN_DEGREES)

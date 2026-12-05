@@ -13,7 +13,7 @@ const pattern = SWEATSHOP_PATTERN as never;
 
 describe("the jumper as Sweat Shop knits it", () => {
   for (const construction of constructions) {
-    const g = knit(construction, sizes[1]);
+    const g = knit(construction, sizes[2]);
     const k = knittingOf(g);
     const { stitches, rounds, holds } = k.built;
     const stitchesOf = (piece: number) => g.rounds.filter((r) => r.piece === piece);
@@ -101,7 +101,7 @@ describe("the jumper as Sweat Shop knits it", () => {
   }
 
   it("places a raglan's four markers in the yoke and takes them off in the dividing round", () => {
-    const g = knit("raglan", sizes[1]);
+    const g = knit("raglan", sizes[2]);
     const k = knittingOf(g);
     const routes = markerRoutes(k.built).filter((r) => r.marker.includes("raglan"));
     expect(routes).toHaveLength(4);
@@ -113,7 +113,7 @@ describe("the jumper as Sweat Shop knits it", () => {
   });
 
   it("changes only the yarns for a new sky, and catches long floats", () => {
-    const g = knit("round", sizes[0]);
+    const g = knit("round", sizes[1]);
     const k = knittingOf(g);
     const yarn = new Uint8Array(g.count).map((_, s) => (s % 20 < 2 ? 1 : 0));
     const dyed = inYarns(k, yarn);
@@ -124,7 +124,7 @@ describe("the jumper as Sweat Shop knits it", () => {
   });
 
   it("counts progress both ways: steps and all, and stitches knitted", () => {
-    const g = knit("round", sizes[0]);
+    const g = knit("round", sizes[1]);
     const k = knittingOf(g);
     for (const n of [0, 1, 500, g.count - 1, g.count]) expect(oursKnitted(k, progressOf(k, n))).toBe(n);
     expect(progressOf(k, g.count)).toBe(k.last);
@@ -135,7 +135,7 @@ describe("the jumper as Sweat Shop knits it", () => {
   });
 
   it("works a stitch alone where it says to: a bead's", () => {
-    const g = knit("round", sizes[0]);
+    const g = knit("round", sizes[1]);
     const k = knittingOf(g);
     const stitches = inYarns(k, new Uint8Array(g.count));
     const { index } = countedAt(pattern, k.built, 0);

@@ -6,7 +6,7 @@ import { chartSky, floats, indexDirections, nearestStitch } from "./chart";
 import { radial } from "./projection";
 import { aim, apply, identity, multiply, presets, transpose } from "./rotation";
 
-const garment = knit("round", sizes[2]);
+const garment = knit("round", sizes[3]);
 const directions = radial(garment);
 const index = indexDirections(directions);
 
@@ -72,7 +72,7 @@ describe("a star on a stitch", () => {
 
 describe("floats", () => {
   it("counts the longest run of a round, round the join", () => {
-    const g = knit("raglan", sizes[0]);
+    const g = knit("raglan", sizes[1]);
     const yarn = new Uint8Array(g.count);
     const body = g.rounds.find((r) => r.piece === 2)!;
     // Two stitches of Milky Way, three apart across the round's start: every other stitch is Night.

@@ -7,7 +7,7 @@ import { outermost, prepare, radial } from "./projection";
 import { apply, mirrorOf, multiply, presets, transpose } from "./rotation";
 
 describe("embroidering the constellations", () => {
-  const g = knit("round", sizes[2]);
+  const g = knit("round", sizes[3]);
   const directions = radial(g);
   const projection = prepare(directions, { shows: outermost(g, g.position, directions) });
 

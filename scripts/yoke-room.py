@@ -42,7 +42,7 @@ from scipy import ndimage
 from scipy.spatial import ConvexHull
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-SIZES = [86, 96, 106, 116, 126, 136]
+SIZES = [76, 86, 96, 106, 116, 126, 136, 146]
 FILL = 5.0  # cm: the ball the body is filled in with
 VOX = 0.4  # cm: the grid the filling is done on
 PAD = 8.0  # cm of empty space round the body's grid, for the ball to roll in

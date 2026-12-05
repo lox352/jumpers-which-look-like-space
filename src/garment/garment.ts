@@ -125,9 +125,9 @@ export interface Garment {
   /**
    * What each stitch was knitted into, exactly as the pattern is worked: -1
    * for a make-one and a cast-on stitch, and for a decrease the first of its
-   * two, with the second in intoSecond. `below` is the nearest stitch of
-   * the round before instead, a make-one's included, so that the fabric has
-   * no holes for the physics and the drawing.
+   * two, with the second in intoSecond. `below` is the same, but for a
+   * make-one is the stitch its neighbour was knitted into, so that the
+   * fabric has no holes for the physics and the drawing.
    */
   into: Int32Array;
   intoSecond: Int32Array;
@@ -425,11 +425,18 @@ export const knit = (construction: Construction, size: Size, gauge: Gauge = defa
   };
   const fill = (n: number, kind: number) => new Array<number>(n).fill(kind);
 
-  // Neck rib: a collar standing up from the yoke.
+  /*
+   * Neck rib: a collar standing up from the yoke. Each of its stitches
+   * stands where the yoke's first round works into it - a raglan's and a
+   * fitted yoke's first round is not laid evenly round - so that the neck's
+   * columns run on into the yoke's as they are knitted.
+   */
+  const neckTs = yoke[0].t.filter((_, i) => !yoke[0].increases.has(i));
+  if (neckTs.length !== neck) throw new Error("the yoke's first round does not use up the neck");
   for (let r = 0; r < neckRounds; r++) {
     const lift = (neckRounds - r - 0.5) * rowCm;
     addRound(Piece.Neck, r, fill(neck, Kind.Rib), true, (i) =>
-      place((u, v) => neckAt(u, v, 0.96), (i + 0.5) / neck, lift, 1 / neck, -rowCm, [0, neckFront, 0]));
+      place((u, v) => neckAt(u, v, 0.96), neckTs[i], lift, 1 / neck, -rowCm, [0, neckFront, 0]), neckTs);
   }
   // Yoke.
   const leansRight = new Set<number>();
@@ -543,10 +550,27 @@ export const knit = (construction: Construction, size: Size, gauge: Gauge = defa
     }
     if (j !== before.length) throw new Error("a round does not use up the round before it");
   };
-  yokeList.forEach((round, r) => inOrder(round, r === 0 ? neckList.at(-1)! : yokeList[r - 1]));
+  /*
+   * And the stitch below each, for the physics and the drawing, by the same
+   * lineage: the stitch it was knitted into, and for a make-one the stitch
+   * its neighbour was. Taken by the nearest fraction round instead, a
+   * raglan's yoke had stood up to ten stitches round from the stitches it
+   * was knitted into, and a fitted yoke's three.
+   */
+  const lineage = (round: Round) => {
+    for (let i = 0; i < round.length; i++) {
+      const s = round.start + i;
+      if (into[s] >= 0) { below[s] = into[s]; continue; }
+      let k = i - 1;
+      while (k >= 0 && into[round.start + k] < 0) k--;
+      if (k < 0) { k = i + 1; while (k < round.length && into[round.start + k] < 0) k++; }
+      if (k < round.length) below[s] = into[round.start + k];
+    }
+  };
+  yokeList.forEach((round, r) => { inOrder(round, r === 0 ? neckList.at(-1)! : yokeList[r - 1]); lineage(round); });
   for (const piece of [Piece.SleeveRight, Piece.SleeveLeft] as const) {
     const list = roundsOf(piece);
-    list.slice(1).forEach((round, r) => inOrder(round, list[r]));
+    list.slice(1).forEach((round, r) => { inOrder(round, list[r]); lineage(round); });
   }
   const stitch = new Uint8Array(id);
   for (let s = 0; s < id; s++) {

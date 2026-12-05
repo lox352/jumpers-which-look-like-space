@@ -9,7 +9,7 @@ To be served at <https://jumpers.whichlooklike.space>.
 
 ## What it does
 
-- **Yoke:** round, fitted or raglan, in six sizes from an 86 to a 136cm
+- **Yoke:** round, fitted or raglan, in eight sizes from a 76 to a 146cm
   finished chest. A raglan's four lines are two stitches wide, a marker
   between each line's two and an increase either side.
 - **Fitted, shaped by the body,** as Sweat Shop shapes a yoke
@@ -35,7 +35,11 @@ To be served at <https://jumpers.whichlooklike.space>.
   and counted in that tension's stitches and rounds. The shape settled on a body at the standard
   one is carried over to its stitches in the page (`garment/transfer.ts`):
   each stitch takes its place from the settled stitches at the same place
-  in the same piece, the same way down it and the same way round. Nothing
+  in the same piece, the same way down it and the same way round. The way
+  round is read by lineage, as the earth site does: a stitch is as far round
+  as the one it is worked into, coming back to its even share over a twelfth
+  of its piece, so its column runs straight down at any tension and a fitted
+  yoke's gathered increases don't open slits. Nothing
   has to be settled again, so no server is needed. The pattern names a wool
   and needles to start from for that tension.
 - **Sky:** drag on the jumper to spin the sky about its poles, as it turns
@@ -214,9 +218,10 @@ out from its sides, as a jumper is worn:
    under the arms, the arms down. Each is Anny's nearest body, searched
    along gender, weight and build at a middling age, height and muscle, then
    made to measure exactly. Anny's bodies run to a chest of about 98cm that
-   way, a heavy man, so the three biggest sizes are his torso made 8, 18 and
-   28% wider and deeper up to the shoulders, his neck as it is and his arms
-   moved out with his shoulders. (Her most muscular men reach further, but
+   way, a heavy man, so the four biggest sizes are his torso made 8, 18, 28
+   and 39% wider and deeper up to the shoulders, his neck as it is and his arms
+   moved out with his shoulders; the smallest, a 66cm chest, is her lightest
+   body made 12% narrower the same way. (Her most muscular men reach further, but
    their shoulders stand far out beyond any jumper's yoke.) (Bodies used to be chosen by a hull round
    the chest with the arms raised, which took in the arms and came out 10%
    over a tape on the big sizes: those jumpers stood off the body.) It writes the mesh and two

@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import { existsSync, readFileSync } from "node:fs";
 import { Construction, Kind, Piece, knit } from "../garment/garment";
 import { sizeById } from "../garment/sizes";
+import { transferShape } from "../garment/transfer";
 import { outermost, radial } from "../sky/projection";
+import { gaps } from "./judge";
 import { unpackShape } from "./settle";
 
 /*
@@ -67,4 +69,20 @@ describe("settled shapes", () => {
     expect(frontHidden / front).toBeLessThan(0.02);
     expect(sleeveHidden).toBe(0);
   });
+
+  // The earth site's test: carried to a loose and a fine tension, no stitch comes away from the one it is worked into.
+  for (const construction of ["round", "fitted", "raglan"] as Construction[]) {
+    it(`keeps each stitch by the one it is worked into, at any tension (${construction})`, () => {
+      const key = `${construction}-106`;
+      if (!index[key]) return;
+      const wrist = index[key].wrist;
+      const g = knit(construction, sizeById("106"), undefined, { wrist });
+      const p = load(key);
+      for (const gauge of [undefined, { stitches: 16, rows: 18 }, { stitches: 36, rows: 44 }]) {
+        const t = gauge ? knit(construction, sizeById("106"), gauge, { wrist }) : g;
+        const worst = Object.entries(gaps(t, gauge ? transferShape(t, g, p) : p)).filter(([, v]) => v.worst > 2.5);
+        expect(worst, `${gauge ? `${gauge.stitches}x${gauge.rows}` : "as settled"}`).toEqual([]);
+      }
+    }, 60_000);
+  }
 });
