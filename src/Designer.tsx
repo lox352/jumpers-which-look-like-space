@@ -272,33 +272,35 @@ export function Designer({ initial, projects, onHome, onStarted }: Props) {
                   </span>
                 </div>
               )}
-              <div className="overlay top-bar">
+              <div className="overlay top-left">
                 <div className="segmented small" role="group" aria-label="Dragging turns">
                   <span className="segmented-label">Drag turns</span>
                   <button aria-pressed={drag === "sky"} onClick={() => setDrag("sky")}>the sky</button>
                   <button aria-pressed={drag === "view"} onClick={() => setDrag("view")}>the view</button>
                 </div>
-                <div className="top-bar-end">
-                  <Sides onFace={setFacing} />
-                  {isSettled && (
-                    <label className="check">
-                      <input type="checkbox" checked={showBody} onChange={(e) => setShowBody(e.target.checked)} />
-                      Body
-                    </label>
-                  )}
-                </div>
               </div>
-              <p className="overlay bottom-left hint">
+              <p className="overlay above-bottom hint">
                 {drag === "sky"
                   ? "Drag across the jumper, or twist two fingers, to turn the sky inside it. Shift-drag to look round, right-drag to move the jumper."
                   : "Drag to look round the jumper, right-drag or two fingers to move it. Scroll or pinch to come closer; shift-drag spins the sky."}
                 {!isSettled && " Drawn, not settled on a body: no shape has been settled for this one yet."}
               </p>
-              {spreadPending && (
-                <p className="overlay bottom-right working">
-                  {spreadKind === "conformal" ? "Laying the sky on conformally…" : "Spreading the sky evenly…"} {Math.round((spreadProgress ?? 0) * 100)}%
-                </p>
-              )}
+              <div className="overlay bottom-bar">
+                <Sides onFace={setFacing} />
+                <div className="bottom-bar-end">
+                  {spreadPending && (
+                    <p className="working">
+                      {spreadKind === "conformal" ? "Laying the sky on conformally…" : "Spreading the sky evenly…"} {Math.round((spreadProgress ?? 0) * 100)}%
+                    </p>
+                  )}
+                  {isSettled && (
+                      <label className="check">
+                        <input type="checkbox" checked={showBody} onChange={(e) => setShowBody(e.target.checked)} />
+                        Body
+                      </label>
+                  )}
+                </div>
+              </div>
             </>
           )}
           {view === "chart" && garment && sky && (

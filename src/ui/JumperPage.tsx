@@ -219,7 +219,7 @@ export function JumperPage({ project, tab, onTab, onHome, onCopy }: Props) {
                     </span>
                   </div>
                 )}
-                <div className="overlay top-right">
+                <div className="overlay bottom-bar">
                   <Sides onFace={setFacing} />
                   {isSettled && (
                     <label className="check">
@@ -228,7 +228,7 @@ export function JumperPage({ project, tab, onTab, onHome, onCopy }: Props) {
                     </label>
                   )}
                 </div>
-                <p className="overlay bottom-left hint">
+                <p className="overlay above-bottom hint">
                   {done ? "All of it knitted." : progress > 0 ? `In colour, what is knitted: ${shareWords}. The rest is pale until it is.` : "Nothing knitted yet: it is pale until it is."} Drag to look round it, right-drag or two fingers to move it.
                 </p>
               </>

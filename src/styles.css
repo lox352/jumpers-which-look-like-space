@@ -95,14 +95,12 @@ button { cursor: pointer; }
 .stage canvas { display: block; }
 .overlay { position: absolute; margin: 0; z-index: 2; }
 .top-left { top: 16px; left: 16px; }
-.top-right { top: 16px; right: 16px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
-/* Controls along the top: side by side where they fit, the end ones on a line of their own where they do not. */
-.top-bar { top: 16px; left: 16px; right: 16px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 8px; pointer-events: none; }
-.top-bar > * { pointer-events: auto; }
-.top-bar-end { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none; }
-.top-bar-end > * { pointer-events: auto; }
-.bottom-left { bottom: 16px; left: 16px; right: 16px; }
-.bottom-right { bottom: 16px; right: 16px; }
+/* Along the foot of the stage: which side faces you at the left, the body and any work under way at the right. */
+.bottom-bar { bottom: 16px; left: 16px; right: 16px; display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; pointer-events: none; }
+.bottom-bar > *, .bottom-bar-end > * { pointer-events: auto; }
+.bottom-bar-end { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none; }
+.bottom-bar .working { margin: 0; }
+.above-bottom { bottom: 60px; left: 16px; right: 16px; }
 .overlay .segmented { background: rgba(255, 255, 255, 0.72); backdrop-filter: blur(8px); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06); }
 .hint { max-width: 420px; font-size: 12.5px; color: var(--ink-soft); pointer-events: none; }
 .working {
@@ -393,7 +391,7 @@ button { cursor: pointer; }
 
 /* The stitch tapped on the jumper, and the constellation it looks out at. */
 .pick-card {
-  bottom: 96px; left: 16px; max-width: 340px; padding: 10px 40px 10px 14px; border-radius: 12px;
+  bottom: 112px; left: 16px; max-width: 340px; padding: 10px 40px 10px 14px; border-radius: 12px;
   background: rgba(255, 255, 255, 0.86); backdrop-filter: blur(8px); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
   display: grid; gap: 2px;
 }
