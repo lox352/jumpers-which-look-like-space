@@ -202,7 +202,8 @@ To be served at <https://jumpers.whichlooklike.space>.
   stitches, and over them the sleeve turned round, its held stitches down on
   the body's and its cuff at the top, so each stitch stands over the one it
   is grafted to. Each side keeps its own rounds' numbers, counting up the
-  body and down the sleeve. Stitches on hold wait under a bracket in the
+  body and down the sleeve, and both rounds grafted together are numbered
+  where they meet. Stitches on hold wait under a bracket in the
   other tabs, and what is to be knitted from them is crosshatched; the chart
   you knit from never shows them, but for a fitted yoke's few decreases that
   take one stitch from the body and one from a sleeve still on hold. An

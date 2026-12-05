@@ -11,6 +11,7 @@ import { currentRun, positionOf, roundNames } from "../sweatshop/reading/progres
 import { spansOf } from "../sweatshop/reading/spans";
 import { castOnPartWay } from "../sweatshop/reading/stitch-key";
 import { type ChartView, chartViews, viewFollowedAt } from "../sweatshop/reading/views";
+import { numberedRows } from "../sweatshop/ui/chart/chart-scene";
 import { SWEATSHOP_PATTERN, SWEATSHOP_PIECES, inYarns, knittingOf, oursKnitted, progressOf, roundWhere, stitchWhere } from "./sweatshop";
 
 const pattern = SWEATSHOP_PATTERN as never;
@@ -413,6 +414,8 @@ describe("the jumper knitted from the bottom up", () => {
           expect(at(body).row).toBe(row);
           expect([at(sleeve).row, at(sleeve).column]).toEqual([row + 1, at(body).column]);
         }
+        // Both rows numbered where they meet: the body's round and the sleeve's grafted together.
+        expect(numberedRows(layout)).toEqual(expect.arrayContaining([row, row + 1]));
         // Every stitch in a place of its own, the sleeve's over the turn, each under what it was knitted out of; every row called by its round.
         const taken = new Set<string>();
         for (const id of view.members) {
