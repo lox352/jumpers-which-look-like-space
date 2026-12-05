@@ -3,7 +3,7 @@ import { rowsWithin } from "./column-window";
 import { tear } from "./breaks";
 import { type Palette, inkOn, yarnFor } from "../../reading/palette";
 import type { MarkerLine, MarkerRow } from "../../reading/view";
-import { rowName } from "../../reading/layout";
+import { isTurned, rowName } from "../../reading/layout";
 
 /**
  * The chart painted a piece at a time, onto a canvas.
@@ -137,7 +137,7 @@ export interface PaintState {
   progress: number;
   /** Rows, first and last, worked with the other side towards you: hatched. */
   hatch: [number, number][];
-  /** The regions on hold, each a set of stitch ids: washed over and crosshatched. */
+  /** What is to be knitted from the stitches on hold, a set of stitch ids a hold: washed over and crosshatched. */
   onHold: Set<number>[];
   /** The stitch to put on hold next, where that is what is to be done: its bracket painted in the marker's colour, the colour of the outline round a stitch to work. */
   holding?: number;
@@ -451,7 +451,9 @@ export const paintRegion = (ctx: Ctx2D, region: Region, scene: ChartScene, state
     if (y < region.y - 1 || y > region.y + region.height + 1) continue;
     const up = aboveOf(row);
     const both = merged([...runsIn(scene, state, spanOf(row)), ...runsIn(scene, state, spanOf(up))]);
-    const fifth = row > 0 && rowName(layout, row) % emphasis === 0 && up === row + 1;
+    // Between a fifth round and the next: turned round, over a graft, the row below it.
+    const [low, high] = [rowName(layout, row), rowName(layout, up)].sort((a, b) => a - b);
+    const fifth = row > 0 && low % emphasis === 0 && high === low + 1 && up === row + 1;
     if (cell < (fifth ? ruled : detailed)) continue;
     for (const [x0, x1] of both) across(fifth ? heavy : light, x0, x1, y);
   }
@@ -779,7 +781,7 @@ export const paintRegion = (ctx: Ctx2D, region: Region, scene: ChartScene, state
   }
   diagonals(hatched, true, false, 0.75, 0.2);
 
-  /* What is on hold: washed over, and crosshatched both ways, a region at a time. */
+  /* What is to be knitted from stitches on hold: washed over, and crosshatched both ways, a hold at a time. */
   for (const held of state.onHold) {
     const rects = regionOf((id) => held.has(id));
     if (rects.length === 0) continue;
@@ -860,16 +862,18 @@ export const paintRegion = (ctx: Ctx2D, region: Region, scene: ChartScene, state
    * which runs on across a run of them as the holder they go onto. The one
    * to be held next is in the marker's colour, as the outline round a stitch
    * to be worked next is: it has no outline of its own. So are the two held
-   * stitches to be grafted next.
+   * stitches to be grafted next. Turned round, over a graft, its top is the
+   * bottom of the cell.
    */
   if (scene.held.length > 0 && cell >= detailed) {
-    const drop = cell * 0.22;
     const draw = (next: boolean) => () => {
       for (const id of scene.held) {
         if ((id === state.holding || id === state.holdingWith) !== next) continue;
         const a = at(id);
         if (!a || a.w <= 0) continue;
-        const y = a.y + a.h * 0.14;
+        const turned = isTurned(layout, a.row);
+        const y = turned ? a.y + a.h * 0.86 : a.y + a.h * 0.14;
+        const drop = (turned ? -1 : 1) * cell * 0.22;
         ctx.moveTo(a.x + a.w * 0.12, y + drop);
         ctx.lineTo(a.x + a.w * 0.12, y);
         ctx.lineTo(a.x + a.w * 0.88, y);

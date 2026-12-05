@@ -33,8 +33,8 @@ import type { ChartLayout } from "../sweatshop/reading/layout";
  * pattern/sweatshop.
  *
  * Its views, each its own chart, as tabs over it: from the neck down to the
- * dividing round, the body, and each sleeve, the held stitches crosshatched
- * while they wait. While you knit, the chart follows you a stitch at a time,
+ * dividing round, the body, and each sleeve, what is to be knitted from held
+ * stitches crosshatched while they wait. While you knit, the chart follows you a stitch at a time,
  * and under it the knitting panel says what to do next, steps and all; while
  * you look around, a bar says where the knitting is, with the key.
  *

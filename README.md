@@ -173,7 +173,8 @@ To be served at <https://jumpers.whichlooklike.space>.
   cast on in their place. Each sleeve begins by taking its held stitches up
   again and picking up the underarm. The hem and cuffs are bound off. The
   chart has Sweat Shop's views, as tabs over it: from the neck, the body,
-  and each sleeve. Held stitches are crosshatched while they wait. Every
+  and each sleeve. Held stitches wait under a bracket, and what is to be
+  knitted from them is crosshatched till they are taken up again. Every
   stitch stands over the stitch it was knitted into, so a column of the
   chart is a column of the knitting. It is read from the foot up and from
   right to left. Knitted from the bottom up, the jumper is written as a
@@ -197,13 +198,16 @@ To be served at <https://jumpers.whichlooklike.space>.
   is the whole jumper but its underarms. Under each arm the sleeve's top
   stands next to the body's stitches before it, so the chart goes across as
   the joining round does. Each underarm has a view of its own while it is
-  grafted: the body's held stitches and the sleeve's, opened out flat from
-  the corner the graft begins at, so each stitch is as far one way from the
-  fold as the one it is grafted to is the other. Stitches on hold, and what
-  is to be knitted from them, are crosshatched in the other tabs while they
-  wait; the chart you knit from never shows them, but for a fitted yoke's
-  few decreases that take one stitch from the body and one from a sleeve
-  still on hold. Each piece's rounds are counted from its cast-on, and the
+  grafted, its two sides head to head: the body from the hem up to its held
+  stitches, and over them the sleeve turned round, its held stitches down on
+  the body's and its cuff at the top, so each stitch stands over the one it
+  is grafted to. Each side keeps its own rounds' numbers, counting up the
+  body and down the sleeve. Stitches on hold wait under a bracket in the
+  other tabs, and what is to be knitted from them is crosshatched; the chart
+  you knit from never shows them, but for a fitted yoke's few decreases that
+  take one stitch from the body and one from a sleeve still on hold. An
+  underarm held to be grafted has nothing knitted from it: the graft
+  fastens it off. Each piece's rounds are counted from its cast-on, and the
   yoke's go on from the body's. Read from the foot up, it is the jumper the
   right way up.
   It is painted on tiles as they come into view, so it scrolls smoothly on a

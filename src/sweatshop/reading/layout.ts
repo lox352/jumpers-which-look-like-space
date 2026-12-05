@@ -44,10 +44,20 @@ export interface ChartLayout {
    * itself: the number of the last round knitted in it. See rowNames.
    */
   names?: number[];
+  /**
+   * The row the chart turns round above, where it does: a graft's view, its
+   * rows over the body's held stitches the sleeve's, the other way up, the
+   * cuff at the top (see layOutView). Each keeps its round's name.
+   */
+  turnedAbove?: number;
 }
 
 /** What a chart's margin numbers a row: its name, where it has one, or the row itself. */
 export const rowName = (layout: Pick<ChartLayout, "names">, row: number): number => layout.names?.[row] ?? row;
+
+/** Whether a row of the chart is the other way up, its round worked downwards: see ChartLayout.turnedAbove. */
+export const isTurned = (layout: Pick<ChartLayout, "turnedAbove">, row: number): boolean =>
+  layout.turnedAbove !== undefined && row > layout.turnedAbove;
 
 /**
  * The row of the chart each round is drawn in, by its place among the

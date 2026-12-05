@@ -199,9 +199,9 @@ const HoldStep: React.FC<{ count: number; piece: string; wrap?: boolean }> = ({ 
           "slip the stitch purlwise, take the yarn to the back and slip the stitch back to the left needle. "}
       Slip the next {count} stitches onto waste yarn for the {piece.toLowerCase()},
       and leave them there until you begin it. Then cast on the underarm in
-      their place, pulling the yarn snug across the gap. On the chart they are
-      crosshatched while they wait, and so is the whole of the{" "}
-      {piece.toLowerCase()}.
+      their place, pulling the yarn snug across the gap. The chart goes on
+      without them, and without the {piece.toLowerCase()}: under its own tab,
+      the {piece.toLowerCase()} is crosshatched until you begin it.
     </span>
   </div>
 );
@@ -221,9 +221,9 @@ const ResumeStep: React.FC<{ count: number; piece: string; to?: number; from?: n
           }.`}{" "}
       Join new yarn at the middle of the underarm: the round starts there,
       picking up stitches out of the edge the body cast on, and a marker for
-      the start of the round goes there when you come round to it. On the
-      chart the crosshatch comes off the {piece.toLowerCase()}: it is on your
-      needles again.
+      the start of the round goes there when you come round to it. The chart
+      is the {piece.toLowerCase()}&rsquo;s now, and the crosshatch is off it: it
+      is on your needles again.
     </span>
   </div>
 );

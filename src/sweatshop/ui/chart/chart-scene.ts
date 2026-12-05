@@ -205,7 +205,7 @@ export const sceneOf = (
     seen.set(row, beside[round] + 1);
   });
 
-  const tears = tearsIn(index, stitches, rowOf, columnOf, face === "wrong");
+  const tears = tearsIn(index, stitches, rowOf, columnOf, face === "wrong", layout.turnedAbove);
   const columns = indexColumns(index);
   return {
     layout,

@@ -71,7 +71,8 @@ export const viewChart = (built: SweaterStitches, counted: View, view: ChartView
   if (!chart) {
     const edge = built.holds.find((held) => view.kind === "held" && held.holder === view.holder)?.edge;
     const { layout, boundary, column, down } = layOutView(view, counted.layout, built, edge);
-    chart = { layout, markers: markersInView(counted.markers, boundary, column, { down, count: layout.rows }) };
+    // Only along the rows below any turn: a graft's sleeve, turned round over the body, has its markers on its own chart.
+    chart = { layout, markers: markersInView(counted.markers, boundary, column, { down, count: layout.turnedAbove ?? layout.rows }) };
     kept.set(view.id, chart);
   }
   return chart;

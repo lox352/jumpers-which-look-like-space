@@ -22,10 +22,22 @@ import type { Held } from "../pattern/rounds";
  * sleeve's underarm, either side of where its rounds begin - are a region a
  * part, each on hold from the step that holds it: until then they are on the
  * needles, and on the chart the knitting is on.
+ *
+ * The held stitches themselves are knitted, and only wait; what is to be
+ * knitted from them is what the chart crosshatches, wherever a view shows
+ * it. The chart being knitted shows only what is on the needles, where it
+ * came from and where it goes (see views), so it is mostly the views looked
+ * through that show it. On the chart being knitted there is only a stitch to
+ * be knitted from a held stitch and a live one together, where a fitted
+ * yoke's decreases take a sleeve's stitch in with the body's: it can no more
+ * be knitted than the rest till the held stitch is taken up. An underarm
+ * held to be grafted has nothing knitted from it: the graft fastens it off.
  */
 export interface HoldRegion extends Held {
   /** The held stitches, those picked up to go with them, and every stitch knitted from them. */
   region: Set<number>;
+  /** The region but for the held stitches: what is to be knitted from them. */
+  toKnit: Set<number>;
   /**
    * What taking them up again does: begins the piece they are held for, as
    * a sleeve knitted from the top down is; joins them to the piece being
@@ -68,7 +80,9 @@ export const holdRegions = (stitches: Stitch[], holds: Held[]): HoldRegion[] =>
         }
       }
     }
-    return { ...held, stitches: part.stitches, parts: [part], heldAt: part.at, region, takenUp: takenUpBy(stitches, held.resumedAt) };
+    const toKnit = new Set(region);
+    for (const id of part.stitches) toKnit.delete(id);
+    return { ...held, stitches: part.stitches, parts: [part], heldAt: part.at, region, toKnit, takenUp: takenUpBy(stitches, held.resumedAt) };
   }));
 
 /**

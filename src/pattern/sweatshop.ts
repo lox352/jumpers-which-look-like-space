@@ -602,7 +602,7 @@ const knittingUp = (g: Garment): Knitting => {
         if (!run.under) {
           said.set(stitches.length, {
             heading: `Put ${count} stitches on hold for the ${sleeveName}`,
-            how: `Slip the next ${count} onto a spare needle or another length of waste yarn: the top of the ${sleeveName}, which the yoke knits on from once the sleeves are joined to the body. They leave the chart till then, and so does the yoke to be knitted from them: the ${sleeveName}'s own view shows them crosshatched while they wait.${tail}`,
+            how: `Slip the next ${count} onto a spare needle or another length of waste yarn: the top of the ${sleeveName}, which the yoke knits on from once the sleeves are joined to the body. They leave the chart till then, and so does the yoke to be knitted from them: the ${sleeveName}'s own view shows them waiting, each under a bracket, and the yoke over them crosshatched.${tail}`,
             done: "Held: carry on",
           });
         } else if (heldUnder === 0) {

@@ -38,9 +38,9 @@ const ChartNotes: React.FC<{
   };
   // A row as the margin numbers it: see rowName.
   const row = (at: number) => rowName(layout, at);
-  // What is on hold and on this chart, once a holder: a block held a part at a time is more than one region.
+  // What is crosshatched on this chart, once a holder: a block held a part at a time is more than one region.
   const shown = (region: HoldRegion) => {
-    for (const id of region.region) if (layout.cells.has(id)) return true;
+    for (const id of region.toKnit) if (layout.cells.has(id)) return true;
     return false;
   };
   const onHoldHere = onHold.filter((region, k) => onHold.findIndex((one) => one.holder === region.holder && shown(one)) === k);
@@ -64,7 +64,7 @@ const ChartNotes: React.FC<{
       ))}
       {onHoldHere.map((region) => (
         <li key={`on-hold-${region.heldAt}`} data-note="on-hold">
-          {`On hold, crosshatched: the stitches held for the ${(pieces?.find((piece) => piece.id === region.holder)?.label ?? region.holder).toLowerCase()}, and everything to be knitted from them.`}
+          {`Crosshatched: everything to be knitted from the stitches held for the ${(pieces?.find((piece) => piece.id === region.holder)?.label ?? region.holder).toLowerCase()}.`}
         </li>
       ))}
       {markers.map((line) => (
@@ -74,7 +74,11 @@ const ChartNotes: React.FC<{
       ))}
       {breaks.map((one) => (
         <li key={`break-${one.right}-${one.from}`} data-note="break">
-          {`Torn apart ${one.from === one.to ? `in row ${row(one.from)}` : `from row ${row(one.from)} to row ${row(one.to)}`}: the ${one.between} stitches knitted between the stitches either side are not on this chart.`}
+          {(() => {
+            // Named by their rounds, which count down where the chart turns round over a graft.
+            const [from, to] = [row(one.from), row(one.to)].sort((a, b) => a - b);
+            return `Torn apart ${from === to ? `in row ${from}` : `from row ${from} to row ${to}`}: the ${one.between} stitches knitted between the stitches either side are not on this chart.`;
+          })()}
         </li>
       ))}
       {hatch.map(([from, to]) => (

@@ -1,5 +1,5 @@
 import { type Stitch, isFabric, isStep, worksInto, isMakeOne } from "../pattern/Stitch";
-import { boundOff } from "../pattern/kinds";
+import { boundOff, kinds } from "../pattern/kinds";
 import { type Cell, type ChartLayout, rowName, rowNames } from "./layout";
 import type { Held } from "../pattern/rounds";
 import { type MarkerLine, startLine } from "./view";
@@ -77,6 +77,12 @@ export interface ChartView {
    * tab it is shown under while the knitting is at it.
    */
   stageOf?: string;
+  /**
+   * For a graft's: the sleeve's side of it, the stitches the graft fastens off
+   * there and everything they were knitted out of, laid out turned round over
+   * the body's (see layOutView).
+   */
+  turned?: Set<number>;
 }
 
 interface Built {
@@ -109,29 +115,55 @@ const descendants = (
   blocked: Set<number> = new Set(),
   edge: Set<number> = new Set(),
 ): Set<number> => {
-  const out = new Set(from);
-  const through = (id: number) => out.has(id) && !blocked.has(id);
+  const out = new Set<number>();
+  /*
+   * The same by id, to look up quickly, as a view can be most of a
+   * sweater's hundred thousand stitches: 1 for one of them, 2 for one that
+   * can be knitted on from.
+   */
+  const marked = new Uint8Array(stitches.length);
+  const add = (id: number) => {
+    out.add(id);
+    marked[id] = blocked.has(id) ? 1 : 2;
+  };
+  for (const id of from) add(id);
   for (let id = start; id < stitches.length; id++) {
     const stitch = stitches[id];
-    if (out.has(id) || !isFabric(stitch)) continue;
+    if (marked[id] !== 0 || !isFabric(stitch)) continue;
     if (stitch.type === "pickUp") {
-      if (stitch.from !== undefined && edge.has(stitch.from)) out.add(id);
+      if (stitch.from !== undefined && edge.has(stitch.from)) add(id);
       continue;
     }
     const beside = madeBeside(stitch);
-    if ((beside !== undefined && through(beside)) || worksInto(stitch).some(through)) out.add(id);
+    if (beside !== undefined && marked[beside] === 2) {
+      add(id);
+      continue;
+    }
+    // What it is worked into: its first links, as many as its kind takes (see worksInto).
+    for (let k = Math.min(kinds[stitch.type].takes, stitch.links.length) - 1; k >= 0; k--) {
+      if (marked[stitch.links[k]] !== 2) continue;
+      add(id);
+      break;
+    }
   }
   return out;
 };
 
 /** And everything they were worked out of, adding to `into`. */
 const ancestors = (stitches: Stitch[], from: Iterable<number>, into: Set<number>) => {
+  // As above, by id to look up quickly.
+  const marked = new Uint8Array(stitches.length);
+  for (const id of into) marked[id] = 1;
   const waiting = [...from];
   while (waiting.length > 0) {
     const stitch = stitches[waiting.pop()!];
     if (!stitch) continue;
-    for (const below of worksInto(stitch)) {
-      if (into.has(below) || !isFabric(stitches[below])) continue;
+    // What it is worked into (see worksInto).
+    const takes = Math.min(kinds[stitch.type].takes, stitch.links.length);
+    for (let k = 0; k < takes; k++) {
+      const below = stitch.links[k];
+      if (marked[below] === 1 || !isFabric(stitches[below])) continue;
+      marked[below] = 1;
       into.add(below);
       waiting.push(below);
     }
@@ -150,6 +182,22 @@ const fabricBefore = (stitches: Stitch[], id: number): number => {
   let at = id - 1;
   while (at > 0 && isStep(stitches[at])) at--;
   return at;
+};
+
+/**
+ * Gives a view its stitches, worked out only once they are first asked for:
+ * the chart shows one view at a time, each can be most of the sweater, and a
+ * sweater knitted from the bottom up has a dozen of them.
+ */
+const withStitches = (
+  view: Omit<ChartView, "members" | "turned">,
+  find: () => Pick<ChartView, "members" | "turned">,
+): ChartView => {
+  let found: Pick<ChartView, "members" | "turned"> | undefined;
+  const get = () => (found ??= find());
+  Object.defineProperty(view, "members", { get: () => get().members, enumerable: true });
+  if (view.kind === "graft") Object.defineProperty(view, "turned", { get: () => get().turned, enumerable: true });
+  return view as ChartView;
 };
 
 const views = new WeakMap<Stitch[], ChartView[]>();
@@ -178,11 +226,11 @@ const views = new WeakMap<Stitch[], ChartView[]>();
  *   yoke's view: the whole sweater but its underarms.
  * - Last, grafting an underarm takes its held stitches up again, the body's
  *   and the sleeve's, which generate a view of their own: the two, and the
- *   columns under each.
+ *   columns under each, head to head (see layOutView).
  *
  * Only a view the knitting is not in shows a stitch that is on hold - a
- * sleeve's own, looked at once it is put away - and crosshatches it, with
- * all that will be knitted from it.
+ * sleeve's own, looked at once it is put away - under a bracket, and
+ * crosshatches all that will be knitted from it.
  */
 const changesUp = (built: Built, pieces: { id: string; label: string }[]): ChartView[] => {
   const { stitches, holds, knitting } = built;
@@ -198,10 +246,17 @@ const changesUp = (built: Built, pieces: { id: string; label: string }[]): Chart
   const live = new Set<number>();
   const onNeedles = () => [...live].sort((a, b) => a - b);
   const generated = (kind: ChartView["kind"], id: string, label: string, generator: number[], createdAt: number, begins: number, holder?: string): ChartView => {
-    const from = generator.reduce((least, one) => Math.min(least, one), Infinity);
-    const members = descendants(stitches, new Set(generator), from);
-    ancestors(stitches, generator, members);
-    const view: ChartView = { id, kind, label, ...(holder ? { holder } : {}), generator, members, createdAt, begins };
+    const view = withStitches({ id, kind, label, ...(holder ? { holder } : {}), generator, createdAt, begins }, () => {
+      const from = generator.reduce((least, one) => Math.min(least, one), Infinity);
+      const members = descendants(stitches, new Set(generator), from);
+      ancestors(stitches, generator, members);
+      if (kind !== "graft") return { members };
+      // The sleeve's side, the second of each pair, and all it was knitted out of: turned round over the body's.
+      const sleeve = generator.filter((_, k) => k % 2 === 1);
+      const turned = new Set(sleeve);
+      ancestors(stitches, sleeve, turned);
+      return { members, turned };
+    });
     found.push(view);
     return view;
   };
@@ -294,8 +349,11 @@ export const chartViews = (built: Built, pieces: { id: string; label: string }[]
   const found: ChartView[] = [];
   const cast = (knitting.rounds[0] ?? []).filter((id) => isFabric(stitches[id]));
   if (cast.length > 0) {
-    const members = descendants(stitches, new Set(cast), cast[0]);
-    found.push({ id: "neck", kind: "neck", label: "From the neck", generator: cast, members, createdAt: cast[0], begins: cast[0] });
+    found.push(
+      withStitches({ id: "neck", kind: "neck", label: "From the neck", generator: cast, createdAt: cast[0], begins: cast[0] }, () => ({
+        members: descendants(stitches, new Set(cast), cast[0]),
+      })),
+    );
   }
 
   /*
@@ -306,9 +364,15 @@ export const chartViews = (built: Built, pieces: { id: string; label: string }[]
   // The stitches each step put on hold: a block may be held a part at a time (see Needles.hold).
   const partAt = new Map<number, number[]>();
   for (const held of holds) for (const part of held.parts ?? [{ at: held.heldAt, stitches: held.stitches }]) partAt.set(part.at, part.stitches);
+  // Played on from where it was last asked for, as it is asked in the order worked; from the start again if not.
+  const live = new Set<number>();
+  let played = -1;
   const liveAfter = (last: number): number[] => {
-    const live = new Set<number>();
-    for (let id = 0; id <= last && id < stitches.length; id++) {
+    if (last < played) {
+      live.clear();
+      played = -1;
+    }
+    for (let id = played + 1; id <= last && id < stitches.length; id++) {
       const stitch = stitches[id];
       if (stitch.type === "hold") {
         for (const one of partAt.get(id) ?? []) live.delete(one);
@@ -322,6 +386,7 @@ export const chartViews = (built: Built, pieces: { id: string; label: string }[]
       for (const below of worksInto(stitch)) live.delete(below);
       if (!boundOff(stitch.type)) live.add(id);
     }
+    played = Math.max(played, Math.min(last, stitches.length - 1));
     return [...live].sort((a, b) => a - b);
   };
   const resumedAt = (holder: string): number | undefined =>
@@ -347,37 +412,45 @@ export const chartViews = (built: Built, pieces: { id: string; label: string }[]
     let cast = at;
     while (stitches[cast + 1] && (stitches[cast + 1].type === "castOn" || stitches[cast + 1].type === "marker")) cast++;
     const generator = liveAfter(cast);
-    const members = descendants(stitches, new Set(generator), generator[0] ?? after);
-    ancestors(stitches, generator, members);
     const next = steps[k + 1];
-    stages.push({
+    const stage: Omit<ChartView, "members"> = {
       id: `remaining-${at}`,
       kind: "remaining",
       label: labelOf(stitches[after]?.piece ?? held.holder),
       generator,
-      members,
       createdAt: at,
       begins: at + 1,
       // A stage on the way to the next step's, where another holds stitches in the same round.
       ...(next && roundAt(next.at) === round ? { stageOf: `remaining-${next.at}` } : {}),
-    });
+    };
+    stages.push(
+      withStitches(stage, () => {
+        const members = descendants(stitches, new Set(generator), generator[0] ?? after);
+        ancestors(stitches, generator, members);
+        return { members };
+      }),
+    );
   });
   for (const held of holds) {
     const edge = held.edge ?? [];
     const generator = [...held.stitches, ...[...edge].reverse()];
-    const members = descendants(stitches, new Set(generator), Math.min(...held.stitches), new Set(edge), new Set(edge));
-    ancestors(stitches, held.stitches, members);
     const resumed = resumedAt(held.holder);
-    sleeves.push({
+    const sleeve: Omit<ChartView, "members"> = {
       id: `held-${held.holder}`,
       kind: "held",
       label: labelOf(held.holder),
       holder: held.holder,
       generator,
-      members,
       createdAt: held.heldAt,
       begins: resumed === undefined ? Infinity : resumed + 1,
-    });
+    };
+    sleeves.push(
+      withStitches(sleeve, () => {
+        const members = descendants(stitches, new Set(generator), Math.min(...held.stitches), new Set(edge), new Set(edge));
+        ancestors(stitches, held.stitches, members);
+        return { members };
+      }),
+    );
   }
   // A stage leads to the last of its round's: each on to the next, and so to the last.
   for (const stage of stages) {
@@ -429,34 +502,23 @@ export const viewFollowedAt = (all: ChartView[], built: Pick<Built, "stitches">,
 };
 
 /**
- * The columns of a graft's view, in the order it stands them from the right:
- * its two sides end to end, folded at the corner the graft begins at - the
- * two needles held side by side, opened out flat. The first pair stand side
- * by side in the middle and every pair after them further out, the second
- * stitch of each - the sleeve's - to the right and the first to the left, so
- * each stitch is as far one way from the fold as the one it is grafted to is
- * the other. Each side keeps its own columns in their order, with the
- * columns under them; any other column kept, beside the one it is next to on
- * the sweater's chart.
+ * Where a column of one side of a graft is on the other: a stitch the graft
+ * fastens off over the one it is grafted to, and any other column as far
+ * from the nearest of them, the way the columns go there.
  */
-const folded = (view: ChartView, layout: ChartLayout, kept: Set<number>): number[] => {
-  const firsts: number[] = [];
-  const seconds: number[] = [];
-  view.generator.forEach((id, k) => (k % 2 === 0 ? firsts : seconds).push(id));
-  const order: number[] = [];
-  for (const id of [...seconds.reverse(), ...firsts]) {
-    const at = layout.cells.get(id)?.column;
-    if (at !== undefined && kept.has(Math.floor(at)) && !order.includes(Math.floor(at))) order.push(Math.floor(at));
-  }
-  for (const column of [...kept].sort((a, b) => a - b)) {
-    if (order.includes(column)) continue;
-    const before = order.indexOf(column - 1);
-    const after = order.indexOf(column + 1);
-    if (before >= 0) order.splice(before + 1, 0, column);
-    else if (after >= 0) order.splice(after, 0, column);
-    else order.push(column);
-  }
-  return order;
+const facing = (pairs: { from: number; to: number }[]) => {
+  const sorted = [...pairs].sort((a, b) => a.from - b.from);
+  const exact = new Map(sorted.map((pair) => [pair.from, pair.to]));
+  return (column: number): number => {
+    const known = exact.get(column);
+    if (known !== undefined) return known;
+    let k = 0;
+    for (let j = 1; j < sorted.length; j++) if (Math.abs(sorted[j].from - column) < Math.abs(sorted[k].from - column)) k = j;
+    const near = sorted[k];
+    const other = sorted[k + 1] ?? sorted[k - 1];
+    const way = other ? Math.sign((other.to - near.to) / (other.from - near.from)) || -1 : -1;
+    return near.to + way * (column - near.from);
+  };
 };
 
 /**
@@ -476,9 +538,13 @@ const folded = (view: ChartView, layout: ChartLayout, kept: Set<number>): number
  * yoke as they all do - begins at the foot of its own: its rows are moved
  * down, and keep their names. See layOutUp.
  *
- * A graft's view stands its two sides end to end, folded where the graft
- * begins, each stitch as far from the fold as the one it is grafted to: see
- * folded.
+ * A graft's view stands its two sides head to head, as they are grafted:
+ * the body's held stitches in their row, with the body's underarm under
+ * them from the hem, and over them the sleeve's, turned round to face them,
+ * the other way up, the cuff at the top - each held stitch over the one it
+ * is grafted to, and every stitch of the sleeve's under what it was knitted
+ * out of. Its rows keep the names of their rounds, so over the turn they
+ * count down.
  */
 export const layOutView = (
   view: ChartView,
@@ -529,16 +595,36 @@ export const layOutView = (
     });
     start = pickUps ?? heldIds[0];
   }
+  // Where a graft's view turns round: the body's row the graft fastens off, and the sleeve's.
+  let turning: { graft: number; head: number } | undefined;
+  if (view.kind === "graft") {
+    const pairs: { from: number; to: number }[] = [];
+    let graft = 0;
+    let head = 0;
+    for (let k = 0; k + 1 < view.generator.length; k += 2) {
+      const body = layout.cells.get(view.generator[k]);
+      const sleeve = layout.cells.get(view.generator[k + 1]);
+      if (!body || !sleeve) continue;
+      pairs.push({ from: sleeve.column, to: body.column });
+      graft = Math.max(graft, body.row);
+      head = Math.max(head, sleeve.row);
+    }
+    const across = facing(pairs);
+    for (const id of view.turned ?? []) {
+      const cell = layout.cells.get(id);
+      if (cell) cells.set(id, { ...cell, row: graft + 1 + head - cell.row, column: across(cell.column) });
+    }
+    if (pairs.length > 0) turning = { graft, head };
+  }
 
-  // The columns any of its stitches are in, renumbered in order from 1 - or for a graft's, folded: see folded.
+  // The columns any of its stitches are in, renumbered in order from 1.
   const kept = new Set<number>();
   for (const cell of cells.values()) {
     const whole = Math.floor(cell.column);
     kept.add(whole);
     if (cell.column > whole && whole + 1 <= layout.columns) kept.add(whole + 1);
   }
-  const fold = view.kind === "graft" ? folded(view, layout, kept) : undefined;
-  const order = fold ?? [...kept].sort((a, b) => a - b);
+  const order = [...kept].sort((a, b) => a - b);
   const renumbered = new Map(order.map((column, k) => [column, k + 1]));
   const width = order.length;
   const startAt = start === undefined ? undefined : cells.get(start)?.column;
@@ -569,12 +655,6 @@ export const layOutView = (
       : layout.names;
   // The boundary to the left of a column, by the columns kept at or to the right of it.
   const boundary = (after: number): number | undefined => {
-    if (fold) {
-      // Folded, only between two columns side by side on the sweater's chart that are side by side here.
-      const right = renumbered.get(after);
-      const left = renumbered.get(after + 1);
-      return right === undefined || right === width || (left !== undefined && left !== right + 1) ? undefined : turn(right);
-    }
     let low = 0;
     let high = order.length;
     while (low < high) {
@@ -584,10 +664,19 @@ export const layOutView = (
     }
     return low === 0 || low === width ? undefined : turn(low);
   };
-  const roundRows = down > 0 ? layout.roundRows.map((row) => row - down) : layout.roundRows;
+  let roundRows = down > 0 ? layout.roundRows.map((row) => row - down) : layout.roundRows;
+  if (turning) {
+    // The sleeve's rounds where they are turned round to.
+    roundRows = [...roundRows];
+    for (const id of view.turned ?? []) {
+      const cell = cells.get(id);
+      if (cell) roundRows[cell.round - 1] = cell.row;
+    }
+  }
   const named = {
     ...(layout.numbers ? { numbers: layout.numbers } : {}),
     ...(names ? { names } : {}),
+    ...(turning ? { turnedAbove: turning.graft - down } : {}),
   };
   return { layout: { cells, rows, columns: width, roundRows, ...named }, column, boundary, down };
 };

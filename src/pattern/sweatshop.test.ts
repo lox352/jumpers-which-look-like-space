@@ -5,6 +5,7 @@ import { isFabric, isMakeOne, isStep, worksInto } from "../sweatshop/pattern/Sti
 import { kinds } from "../sweatshop/pattern/kinds";
 import { countedAt, seamLayout, viewChart } from "../sweatshop/reading/counted";
 import { holdRegions, onHoldAt } from "../sweatshop/reading/holds";
+import { rowName } from "../sweatshop/reading/layout";
 import { markerRoutes } from "../sweatshop/reading/marker-routes";
 import { currentRun, positionOf, roundNames } from "../sweatshop/reading/progress";
 import { spansOf } from "../sweatshop/reading/spans";
@@ -393,7 +394,7 @@ describe("the jumper knitted from the bottom up", () => {
       }
     });
 
-    it(`grafts each underarm in a view of its own, the two sides opened out from the corner it begins at (${construction}, ${backNeck})`, () => {
+    it(`grafts each underarm in a view of its own, the sleeve's side turned round over the body's, head to head (${construction}, ${backNeck})`, () => {
       const { view: counted } = countedAt(pattern, k.built, 0);
       for (const side of ["Left", "Right"]) {
         const holder = `sleeve-${side.toLowerCase()}-underarm`;
@@ -403,11 +404,31 @@ describe("the jumper knitted from the bottom up", () => {
         const pairs = stitches.filter((s) => s.type === "graft" && s.holder === holder).map(worksInto);
         expect(view.generator).toEqual(pairs.flat());
         expect(followed(pairs.length > 0 ? stitches.find((s) => s.type === "graft" && s.holder === holder)!.id - 1 : 0).id).toBe(view.id);
-        // Each pair as far either side of the fold, the first side by side at it.
+        // Each of the sleeve's held stitches straight over the body's it is grafted to, in the row over theirs, where the chart turns round.
         const { layout } = viewChart(k.built, counted, view);
-        const column = (id: number) => layout.cells.get(id)!.column;
-        expect(new Set(pairs.map(([body, sleeve]) => column(body) + column(sleeve))).size).toBe(1);
-        expect(Math.abs(column(pairs[0][0]) - column(pairs[0][1]))).toBe(1);
+        const at = (id: number) => layout.cells.get(id)!;
+        const row = at(pairs[0][0]).row;
+        expect(layout.turnedAbove).toBe(row);
+        for (const [body, sleeve] of pairs) {
+          expect(at(body).row).toBe(row);
+          expect([at(sleeve).row, at(sleeve).column]).toEqual([row + 1, at(body).column]);
+        }
+        // Every stitch in a place of its own, the sleeve's over the turn, each under what it was knitted out of; every row called by its round.
+        const taken = new Set<string>();
+        for (const id of view.members) {
+          const cell = at(id);
+          const key = `${cell.row}:${cell.column}`;
+          expect(taken.has(key), `stitch ${id} at ${key}`).toBe(false);
+          taken.add(key);
+          const turned = view.turned!.has(id);
+          expect(cell.row > row, `stitch ${id}`).toBe(turned);
+          expect(rowName(layout, cell.row)).toBe(layout.numbers![cell.round - 1]);
+          for (const below of worksInto(stitches[id])) {
+            if (!view.members.has(below)) continue;
+            if (turned) expect(at(below).row, `stitch ${id} under ${below}`).toBeGreaterThan(cell.row);
+            else expect(at(below).row, `stitch ${id} over ${below}`).toBeLessThan(cell.row);
+          }
+        }
       }
     });
 

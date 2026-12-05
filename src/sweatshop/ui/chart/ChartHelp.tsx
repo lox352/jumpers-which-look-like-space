@@ -93,7 +93,7 @@ export const HatchSwatch: React.FC = () => (
   </svg>
 );
 
-/** The crosshatch the chart draws over what is on hold, on its wash. */
+/** The crosshatch the chart draws over what is to be knitted from stitches on hold, on its wash. */
 export const OnHoldSwatch: React.FC = () => (
   <svg className="key-swatch" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
     <rect width="24" height="24" className="key-hatch-ground" />
@@ -275,14 +275,16 @@ export function KeyList({ entries, current, needles, holds, turns }: {
           <div>
             <strong>On hold</strong>
             <p>
-              Crosshatched: stitches waiting on waste yarn, and everything to be
-              knitted from them - a sleeve held at the underarm, the stitches
-              it picks up from its underarm and all, or the yoke over a sleeve
-              held at its top. None of it is knitted while it is on hold. The
-              chart you knit from shows only what is on your needles, where it
-              came from and where it goes, so the held stitches are on the
-              other views of the chart, crosshatched while they wait. The
-              crosshatch goes when they are taken up again.
+              Crosshatched: everything to be knitted from stitches waiting on
+              waste yarn - a sleeve held at the underarm, the stitches it picks
+              up from its underarm and all, or the yoke over a sleeve held at
+              its top. None of it can be knitted till the stitches are taken
+              up again, and the crosshatch goes when they are. The held
+              stitches themselves are knitted, and only wait: the chart you
+              knit from shows only what is on your needles, where it came from
+              and where it goes, so it leaves them out until they are back on
+              your needles, and the other views of the chart show them, each
+              under a bracket.
             </p>
           </div>
         </li>
