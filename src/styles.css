@@ -96,6 +96,11 @@ button { cursor: pointer; }
 .overlay { position: absolute; margin: 0; z-index: 2; }
 .top-left { top: 16px; left: 16px; }
 .top-right { top: 16px; right: 16px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+/* Controls along the top: side by side where they fit, the end ones on a line of their own where they do not. */
+.top-bar { top: 16px; left: 16px; right: 16px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 8px; pointer-events: none; }
+.top-bar > * { pointer-events: auto; }
+.top-bar-end { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none; }
+.top-bar-end > * { pointer-events: auto; }
 .bottom-left { bottom: 16px; left: 16px; right: 16px; }
 .bottom-right { bottom: 16px; right: 16px; }
 .overlay .segmented { background: rgba(255, 255, 255, 0.72); backdrop-filter: blur(8px); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06); }

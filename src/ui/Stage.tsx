@@ -57,8 +57,6 @@ interface Props {
   mannequin?: Mannequin;
   showBody: boolean;
   drag: DragMode;
-  /** Where the sky's north pole lies, from the middle of the jumper, in the jumper's frame. */
-  pole?: Vector;
   /** The sky turned about an axis in the jumper's frame, by an angle in radians, as content on the jumper moves. */
   onTurn: (axis: Vector, angle: number) => void;
   /** Turn the view to a side, when this changes. */
@@ -144,13 +142,11 @@ export function Stage(props: Props) {
     resize();
 
     /*
-     * Turning the sky. One finger, or the left button, spins it about its
-     * own poles, as the sky turns over the night: up and down where a pole
-     * lies across the view, round the middle of the view where one faces it.
-     * Alt-drag turns it any way, about the axis square to the drag, so what
-     * is under the pointer follows it. Two fingers turn it any way: their
-     * twist about the line of sight, as a map is turned under them, their
-     * moving together as alt-drag does. Shift-drag swaps the sky and the
+     * Turning the sky. One finger, or the left button, turns it any way,
+     * about the axis square to the drag, so what is under the pointer
+     * follows it: space has no up. Two fingers turn it too: their twist
+     * about the line of sight, as a map is turned under them, their moving
+     * together as one finger does. Shift-drag swaps the sky and the
      * view; the right or middle button moves the jumper across the view,
      * whichever the drag turns.
      */
@@ -183,19 +179,6 @@ export function Stage(props: Props) {
       if (turn) latest.current.onTurn([toward.x, toward.y, toward.z], -turn);
     };
     const wrap = (angle: number) => angle - Math.round(angle / (2 * Math.PI)) * 2 * Math.PI;
-    const spin = (from: { x: number; y: number }, to: { x: number; y: number }) => {
-      const pole = latest.current.pole;
-      if (!pole) return turnAnyWay(to.x - from.x, to.y - from.y);
-      const box = canvas.getBoundingClientRect();
-      const [cx, cy] = [box.left + box.width / 2, box.top + box.height / 2];
-      const around = wrap(Math.atan2(to.y - cy, to.x - cx) - Math.atan2(from.y - cy, from.x - cx));
-      const { right, up, toward } = axes();
-      const p = new THREE.Vector3(...pole);
-      // Of the turn a drag any way would make, the part about the pole; and of a twist round the middle, the part where the pole faces us.
-      const facing = p.dot(toward);
-      const angle = 0.006 * ((to.y - from.y) * p.dot(right) + (to.x - from.x) * p.dot(up)) - around * facing * Math.abs(facing);
-      if (angle) latest.current.onTurn(pole, angle);
-    };
     let last: { x: number; y: number; id: number } | null = null;
     const touches = new Map<number, { x: number; y: number }>();
     let two: { angle: number; x: number; y: number } | null = null;
@@ -209,7 +192,7 @@ export function Stage(props: Props) {
       if (e.pointerType === "touch") {
         touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
         if (touches.size === 2) {
-          // A second finger: from a spin to turning any way.
+          // A second finger: from one finger's turn to two's.
           last = null;
           two = twoOf();
           return;
@@ -233,14 +216,13 @@ export function Stage(props: Props) {
       if (!last || e.pointerId !== last.id) return;
       const from = last;
       last = { ...last, x: e.clientX, y: e.clientY };
-      if (e.altKey) turnAnyWay(e.clientX - from.x, e.clientY - from.y);
-      else spin(from, last);
+      turnAnyWay(e.clientX - from.x, e.clientY - from.y);
     };
     const up = (e: PointerEvent) => {
       if (touches.delete(e.pointerId)) {
         if (touches.size < 2) two = null;
         if (touches.size > 0) {
-          // A finger lifted from two: no spin on from the one left, which would jump.
+          // A finger lifted from two: no turn on from the one left, which would jump.
           if (last?.id === e.pointerId) last = null;
           return;
         }

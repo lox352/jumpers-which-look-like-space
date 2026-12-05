@@ -42,10 +42,9 @@ To be served at <https://jumpers.whichlooklike.space>.
   yoke's gathered increases don't open slits. Nothing
   has to be settled again, so no server is needed. The pattern names a wool
   and needles to start from for that tension.
-- **Sky:** drag on the jumper to spin the sky about its poles, as it turns
-  over a night; alt-drag, or two fingers on a touch screen (their twist and
-  their moving together), turn it any way, as does dragging the front and
-  back globes. Shift-drag looks round instead, and the right or middle
+- **Sky:** drag on the jumper to turn the sky any way, or two fingers on a
+  touch screen (their twist and their moving together), as does dragging
+  the front and back globes. Shift-drag looks round instead, and the right or middle
   button, or two fingers in "the view", moves the jumper across the view;
   Front, Side and Back turn the view there and put the jumper back in the
   middle of it. Or start from a preset (the galaxy round the chest, Polaris at the
