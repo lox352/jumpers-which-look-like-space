@@ -233,8 +233,14 @@ To be served at <https://jumpers.whichlooklike.space>.
   made can't slip by.
 - **Opening:** with nothing after the # in the address, the site opens
   on the designer as a first visit sees it, with Your jumpers a button
-  away. Only jumpers are kept in the browser; a design is kept in its
-  address, and Reset to defaults starts it again.
+  away: a 96cm raglan knitted from the bottom up, Polaris at the neck, the
+  sky laid on conformally with a seam under each sleeve, every star to
+  magnitude 5 beaded and the constellations embroidered. Only jumpers are
+  kept in the browser; a design is kept in its address, and Reset to
+  defaults starts it again. An address leaves out only what it always has
+  (knitted from the top, at the standard tension, the sky folded under the
+  sleeves, nothing embroidered), so a link, or a jumper kept, from before
+  the defaults changed still means what it did.
 - **Keeping them safe:** jumpers are kept in the browser, which is asked
   to keep the site's storage. Each jumper's link holds all of it, chart
   and progress, and opening it anywhere offers to keep it there. On an

@@ -3,7 +3,7 @@ import { Gauge, defaultGauge, gaugeAllowed, sizes } from "./garment/sizes";
 import { MilkyWayStyle } from "./sky/chart";
 import { ProjectionKind, UnderArms } from "./sky/projection";
 import { BEARINGS, Pose } from "./place/orient";
-import { Matrix, decode, encode, presets } from "./sky/rotation";
+import { Matrix, decode, encode, presetById } from "./sky/rotation";
 
 /*
  * Everything a design is, kept in the address so that a design can be sent
@@ -66,24 +66,47 @@ export interface Design {
 
 export type Sleeves = "folded" | "seam";
 
+/**
+ * A new design: what the site opens on with nothing in its address, and what
+ * Reset to defaults goes back to. A raglan knitted from the bottom up, with
+ * Polaris at the neck and the constellations embroidered.
+ */
 export const defaultDesign: Design = {
-  construction: "round",
-  size: "106",
+  construction: "raglan",
+  size: "96",
   backNeck: "raised",
-  direction: "down",
+  direction: "up",
   gauge: defaultGauge,
-  projection: "radial",
+  projection: "conformal",
   underArms: "both",
-  sleeves: "folded",
-  rotation: presets[0].matrix,
+  sleeves: "seam",
+  rotation: presetById("polaris")!.matrix,
   mirrored: true,
-  magnitudeLimit: 4,
+  magnitudeLimit: 5,
   milkyWay: "solid",
   outline: 1,
   night: "#1c2140",
   milky: "#4b1f6e",
-  embroidery: false,
+  embroidery: true,
   thread: "#c9d3ea",
+  testSphere: false,
+};
+
+/**
+ * What an address means by leaving a setting out, whatever a new design
+ * starts from. An address says only where a design differs from these, as it
+ * always has: so a link written before the defaults changed, and every
+ * jumper kept with one, still means what it did. Knitted from the top, at
+ * the standard tension, the sky folded under the sleeves and beaded under
+ * the arms, mirrored, nothing embroidered.
+ */
+const unsaid: Pick<Design, "direction" | "gauge" | "underArms" | "sleeves" | "mirrored" | "embroidery" | "testSphere"> = {
+  direction: "down",
+  gauge: defaultGauge,
+  underArms: "both",
+  sleeves: "folded",
+  mirrored: true,
+  embroidery: false,
   testSphere: false,
 };
 
@@ -98,23 +121,23 @@ export const toAddress = (d: Design) => {
   p.set("yoke", d.construction);
   p.set("size", d.size);
   p.set("neck", d.backNeck);
-  if (d.direction === "up") p.set("knit", "up");
-  if (d.gauge.stitches !== defaultGauge.stitches || d.gauge.rows !== defaultGauge.rows) p.set("gauge", `${d.gauge.stitches}x${d.gauge.rows}`);
+  if (d.direction !== unsaid.direction) p.set("knit", d.direction);
+  if (d.gauge.stitches !== unsaid.gauge.stitches || d.gauge.rows !== unsaid.gauge.rows) p.set("gauge", `${d.gauge.stitches}x${d.gauge.rows}`);
   p.set("cast", d.projection);
-  if (d.underArms !== "both") p.set("arms", d.underArms);
-  if (d.sleeves === "seam") p.set("sleeves", "seam");
+  if (d.underArms !== unsaid.underArms) p.set("arms", d.underArms);
+  if (d.sleeves !== unsaid.sleeves) p.set("sleeves", d.sleeves);
   p.set("sky", encode(d.rotation));
-  if (!d.mirrored) p.set("mirror", "0");
+  if (d.mirrored !== unsaid.mirrored) p.set("mirror", "0");
   p.set("mag", String(d.magnitudeLimit));
   p.set("mw", d.milkyWay);
   p.set("edge", String(d.outline));
   p.set("night", d.night.slice(1));
   p.set("milky", d.milky.slice(1));
-  if (d.embroidery) {
+  if (d.embroidery !== unsaid.embroidery) {
     p.set("lines", "1");
     p.set("thread", d.thread.slice(1));
   }
-  if (d.testSphere) p.set("test", "1");
+  if (d.testSphere !== unsaid.testSphere) p.set("test", "1");
   if (d.source) {
     const s = d.source;
     p.set("place", `${s.latitude},${s.longitude}`);
@@ -182,13 +205,13 @@ export const fromAddress = (text: string): Partial<Design> => {
   return out;
 };
 
-/** A design from its address. */
 /**
- * The design an address says. One that says nothing of the back of the neck
- * was written before short rows came: a design to carry on with is raised,
- * as every new one is, but a jumper started then is level (`neck`).
+ * The design an address says, what it leaves out as it always has (see
+ * unsaid). One that says nothing of the back of the neck was written before
+ * short rows came: a design to carry on with is raised, as every new one
+ * is, but a jumper started then is level (`neck`).
  */
-export const designAt = (address: string, neck: BackNeck = "raised"): Design => ({ ...defaultDesign, backNeck: neck, ...fromAddress(address) });
+export const designAt = (address: string, neck: BackNeck = "raised"): Design => ({ ...defaultDesign, ...unsaid, backNeck: neck, ...fromAddress(address) });
 
 /**
  * A design is kept in the address alone, so a link carries it and a page
