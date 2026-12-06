@@ -9,7 +9,7 @@ export default defineConfig({
   build: { chunkSizeWarningLimit: 1200 },
   test: {
     environment: "node",
-    include: ["src/**/*.test.{ts,tsx}"],
+    include: ["src/**/*.test.{ts,tsx}", "share/*.test.ts"],
     setupFiles: ["src/test-setup.ts"],
   },
 });

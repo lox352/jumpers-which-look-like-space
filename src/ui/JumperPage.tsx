@@ -9,6 +9,8 @@ import { Finishing, MadeOf } from "./Makings";
 import { Facing, Sides, Stage } from "./Stage";
 import { frames } from "./knitting";
 import { useBody } from "./useBody";
+import { SendNote } from "./SendNote";
+import { canSendNotes } from "./note";
 import { DIRECTIONS, PROJECTIONS, YOKES, knittedShare, skyWords } from "./words";
 
 /*
@@ -322,6 +324,21 @@ export function JumperPage({ project, tab, onTab, onHome, onCopy }: Props) {
               </p>
             )}
           </section>
+
+          {canSendNotes() && (
+            <section className="block">
+              <p className="note first">
+                {/* Its design's link, not its own, which holds all its chart: too long for an email. */}
+                <SendNote
+                  className="link"
+                  about="its design"
+                  link={() => `${window.location.origin}${window.location.pathname}#${project.design}`}
+                  progress={() => (done ? "All of it knitted" : progress > 0 ? `${shareWords} knitted${at ? `: ${at}` : ""}` : "Not started")}
+                />{" "}
+                about the site: something wrong in its chart, or an idea.
+              </p>
+            </section>
+          )}
 
           <section className="block">
             <button className="link danger" onClick={remove}>Delete this jumper</button>

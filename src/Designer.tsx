@@ -15,7 +15,9 @@ import { carryEmbroidery, carrySky, carryThrees, twinOf } from "./sky/twins";
 import { asHex, raDec, testColours } from "./sky/testSphere";
 import { SkyGlobe } from "./ui/SkyGlobe";
 import { SkyFromPlace } from "./ui/SkyFromPlace";
-import { DragMode, Facing, Sides, Stage } from "./ui/Stage";
+import { DragMode, Facing, Sides, Snapshot, Stage } from "./ui/Stage";
+import { cardWords, drawCard } from "./ui/card";
+import { copyWhenMade, linkWithCard } from "./ui/share";
 import { frames } from "./ui/knitting";
 import type { SpreadKind, SpreadReply, SpreadRequest } from "./sky/spread.worker";
 import { useBody } from "./ui/useBody";
@@ -23,6 +25,8 @@ import { DIRECTIONS, PROJECTIONS, SLEEVES, YOKES, whereWords } from "./ui/words"
 import { freeze } from "./jumpers/pack";
 import { Project, oldProgress, startProject, tookIn } from "./jumpers/projects";
 import { StartSheet } from "./ui/StartSheet";
+import { SendNote } from "./ui/SendNote";
+import { canSendNotes } from "./ui/note";
 
 /** Drags not yet applied to the sky. */
 type Turning = { axis: Vector; angle: number }[];
@@ -226,13 +230,43 @@ export function Designer({ initial, projects, onHome, onStarted, onReset }: Prop
     start("My jumper", was);
   }, [skyReady, projects.length, design.direction, design.backNeck, design.construction, design.size, design.gauge, standard, start]);
 
-  const [copied, setCopied] = useState(false);
+  // The way to draw the jumper for a design's card, while it is on screen: see card.
+  const snapshot = useRef<Snapshot | undefined>(undefined);
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    // For the scripts that draw the site's own card: the design on screen's, as a data URL.
+    const hooks = window as unknown as { __card?: () => Promise<string | undefined> };
+    hooks.__card = async () => {
+      const blob = await drawCard(snapshot.current);
+      if (!blob) return undefined;
+      return new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.readAsDataURL(blob);
+      });
+    };
+    return () => {
+      delete hooks.__card;
+    };
+  }, []);
+
+  // Copy link: a link that shows the design's card where it is posted, made while the button says so. See share.
+  const [copied, setCopied] = useState<"no" | "making" | "yes">("no");
   const share = () => {
+    if (copied === "making") return;
     keep(design);
-    navigator.clipboard?.writeText(window.location.href).then(() => {
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1600);
-    });
+    const plain = window.location.href;
+    const link = linkWithCard(plain, toAddress(design), cardWords(design, sizeById(design.size).chestCm), drawCard(snapshot.current));
+    setCopied("making");
+    copyWhenMade(link)
+      .then(() => {
+        setCopied("yes");
+        window.setTimeout(() => setCopied("no"), 1600);
+      })
+      .catch(async () => {
+        setCopied("no");
+        window.prompt("Copy this link", await link);
+      });
   };
 
   const size = sizeById(design.size);
@@ -251,7 +285,9 @@ export function Designer({ initial, projects, onHome, onStarted, onReset }: Prop
           <button aria-pressed={view === "body"} onClick={() => setView("body")}>On the body</button>
           <button aria-pressed={view === "chart"} onClick={() => setView("chart")}>Chart</button>
         </div>
-        <button className="share" onClick={share}>{copied ? "Link copied" : "Copy link"}</button>
+        <button className="share" onClick={share} aria-busy={copied === "making"}>
+          {copied === "making" ? "Making link…" : copied === "yes" ? "Link copied" : "Copy link"}
+        </button>
       </header>
 
       <main className="workspace">
@@ -276,6 +312,7 @@ export function Designer({ initial, projects, onHome, onStarted, onReset }: Prop
                 facing={facing}
                 onPick={setPicked}
                 picked={picked}
+                snapshot={snapshot}
               />
               {picked >= 0 && garment && (
                 <div className="overlay pick-card" role="status">
@@ -542,6 +579,11 @@ export function Designer({ initial, projects, onHome, onStarted, onReset }: Prop
           {projects.length > 0 && (
             <p className="note">
               <button className="link" onClick={onHome}>Your jumpers</button>: {projects.length === 1 ? "one" : projects.length} on the needles or done.
+            </p>
+          )}
+          {canSendNotes() && (
+            <p className="note">
+              <SendNote className="link" about="this design" link={() => window.location.href} /> about the site: something not right, an idea, or a jumper you've knitted.
             </p>
           )}
           <footer className="credits">

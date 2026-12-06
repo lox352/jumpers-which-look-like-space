@@ -18,6 +18,17 @@ export type DragMode = "sky" | "view";
 /** Which way to look at the jumper from, about its middle; `at` tells one ask from the next. */
 export interface Facing { yaw: number; at: number }
 
+/**
+ * The jumper drawn for a card, the picture a link to its design shows where
+ * it is posted: from in front, or from behind at `yaw` a half turn, framed
+ * to the knitting with room round it, `width` by `height` pixels on nothing -
+ * the card lays its own ground under it. Without the body, as a jumper is
+ * shown for sale, so nothing but the knitting is in it. Drawn `scale` times
+ * over and shrunk, so its stitches are smooth. The view on screen is left as
+ * it was. Undefined until the jumper is there.
+ */
+export type Snapshot = (width: number, height: number, yaw: number, scale?: number) => HTMLCanvasElement | undefined;
+
 const SIDES = [
   { label: "Front", yaw: 0 },
   { label: "Side", yaw: Math.PI / 2 },
@@ -37,6 +48,7 @@ export function Sides({ onFace }: { onFace: (facing: Facing) => void }) {
 
 // Where the view looks, and from how high, at first and when it is turned to a side.
 const MIDDLE = new THREE.Vector3(0, -4, 0);
+const UP = new THREE.Vector3(0, 1, 0);
 const PITCH = Math.atan2(8, 250);
 /** How far inside its skin the body is drawn, in cm. */
 const INSET_CM = 0.5;
@@ -66,6 +78,8 @@ interface Props {
   onPick?: (s: number) => void;
   /** The stitch to ring. */
   picked?: number;
+  /** Given the way to draw the jumper for a card, while there is one: see Snapshot. */
+  snapshot?: { current: Snapshot | undefined };
 }
 
 interface World {
@@ -140,6 +154,54 @@ export function Stage(props: Props) {
     observer.observe(el);
     world.current = { renderer, scene, camera, controls, render };
     resize();
+
+    const snapshot: Snapshot = (width, height, yaw, scale = 2) => {
+      const knitting = world.current?.knitting;
+      if (!knitting) return undefined;
+      // Framed to where the stitches lie: their middle, and how far they reach each way from it.
+      const { positions } = latest.current;
+      const lo = [Infinity, Infinity, Infinity];
+      const hi = [-Infinity, -Infinity, -Infinity];
+      for (let k = 0; k < positions.length; k++) {
+        lo[k % 3] = Math.min(lo[k % 3], positions[k]);
+        hi[k % 3] = Math.max(hi[k % 3], positions[k]);
+      }
+      const centre = new THREE.Vector3((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2);
+      const card = new THREE.PerspectiveCamera(16, width / height, 5, 4000);
+      const tan = Math.tan(THREE.MathUtils.degToRad(card.fov / 2));
+      // Far enough off that its height, and its width across the sleeves, both fit with room to spare.
+      const distance = Math.max((hi[1] - lo[1]) / 2 / tan, (hi[0] - lo[0]) / 2 / (tan * card.aspect)) * 1.18 + (hi[2] - lo[2]) / 2;
+      card.position.set(centre.x + distance * Math.sin(yaw), centre.y, centre.z + distance * Math.cos(yaw));
+      card.lookAt(centre);
+      // The lights go round with it, so the back is lit as the front is; and no stitch is ringed.
+      const lights = scene.children.filter((one): one is THREE.DirectionalLight => one instanceof THREE.DirectionalLight);
+      const placed = lights.map((light) => light.position.clone());
+      for (const light of lights) light.position.applyAxisAngle(UP, yaw);
+      knitting.mark(-1);
+      const body = world.current?.body;
+      const bodyShown = body?.visible ?? false;
+      if (body) body.visible = false;
+      const size = renderer.getSize(new THREE.Vector2());
+      const ratio = renderer.getPixelRatio();
+      renderer.setPixelRatio(1);
+      renderer.setSize(width * scale, height * scale, false);
+      renderer.render(scene, card);
+      const out = document.createElement("canvas");
+      out.width = width;
+      out.height = height;
+      const pen = out.getContext("2d")!;
+      pen.imageSmoothingQuality = "high";
+      pen.drawImage(renderer.domElement, 0, 0, width, height);
+      // All as it was, in the same moment, so the screen never shows the card's frame.
+      lights.forEach((light, k) => light.position.copy(placed[k]));
+      knitting.mark(latest.current.picked ?? -1);
+      if (body) body.visible = bodyShown;
+      renderer.setPixelRatio(ratio);
+      renderer.setSize(size.x, size.y, false);
+      renderer.render(scene, camera);
+      return out;
+    };
+    if (latest.current.snapshot) latest.current.snapshot.current = snapshot;
 
     /*
      * Turning the sky. One finger, or the left button, turns it any way,
@@ -271,6 +333,7 @@ export function Stage(props: Props) {
       renderer.dispose();
       el.removeChild(canvas);
       world.current = undefined;
+      if (latest.current.snapshot?.current === snapshot) latest.current.snapshot.current = undefined;
     };
   }, []);
 
