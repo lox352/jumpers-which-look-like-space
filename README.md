@@ -400,9 +400,11 @@ address its access key was made for, with the link to the design if the
 box is left ticked. From a jumper's page that is its design's link, and
 how far it has got: its own link holds all its chart, too long for an
 email. The address is never in the site, only the key (`src/ui/note.ts`),
-which is no secret: it sends to that one inbox and nowhere else. Without a
-key there is no form; `VITE_NOTE_KEY` gives one while the site is worked
-on.
+which is no secret: it sends to that one inbox and nowhere else. It is the
+same key as Jumpers which look like Earth's, so both sites' notes come to
+one inbox, each with its site's name in its subject ("A note about
+Jumpers which look like space"). Without a key there is no form;
+`VITE_NOTE_KEY` gives one while the site is worked on.
 
 ## Deploying
 
